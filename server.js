@@ -12,6 +12,44 @@ const sessions = new Map(), streams = new Map(); // token -> name, name -> SSE-A
 let lobby = null;
 const matches = new Map(); // name -> Match
 
+const SKINS = ['regenbogen', 'feuer', 'eis', 'gift', 'galaxie', 'gold'], PRICE = 25;
+const userOf = name => users.get(name.toLowerCase());
+function save() {
+    fs.writeFileSync(DB + '.tmp', JSON.stringify(Object.fromEntries(users)));
+    fs.renameSync(DB + '.tmp', DB); // nie halb geschriebene Datei
+}
+function sendProfile(name, got) {
+    const u = userOf(name);
+    send(name, { type: 'profile', gold: u.gold || 0, skins: u.skins || [], equipped: u.equipped || null, got });
+}
+function addGold(name, amount) {
+    const u = userOf(name);
+    u.gold = (u.gold || 0) + amount;
+    save(); sendProfile(name);
+}
+function buy(name) {
+    const u = userOf(name), open = SKINS.filter(k => !(u.skins || []).includes(k));
+    if ((u.gold || 0) < PRICE || !open.length) return sendProfile(name);
+    const got = open[crypto.randomInt(open.length)];
+    u.gold -= PRICE; u.skins = [...(u.skins || []), got];
+    save(); sendProfile(name, got);
+}
+function equip(name, skin) {
+    const u = userOf(name);
+    if (skin === null || (u.skins || []).includes(skin)) { u.equipped = skin; save(); }
+    sendProfile(name);
+}
+// 5 Gold pro Kill, 25 für den Sieg. Die Panzer 0..n-1 gehören den Spielern in roster.
+function reward(m, state) {
+    m.roster.forEach((n, i) => {
+        const kills = state.tanks[i][8];
+        if (kills > m.paid[i]) { addGold(n, 5 * (kills - m.paid[i])); m.paid[i] = kills; }
+    });
+    if (!state.over || m.over) return;
+    const alive = state.tanks.map((t, i) => i).filter(i => !state.tanks[i][5]);
+    if (alive.length === 1 && alive[0] < m.roster.length) addGold(m.roster[alive[0]], 25);
+}
+
 const send = (name, msg) => streams.get(name)?.write(`data: ${JSON.stringify(msg)}\n\n`);
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
@@ -23,8 +61,7 @@ function auth({ type, name, pw }) {
         if (u) return { error: 'Name ist schon vergeben' };
         const salt = crypto.randomBytes(16).toString('hex');
         users.set(key, { name, salt, hash: hash(pw, salt) });
-        fs.writeFileSync(DB + '.tmp', JSON.stringify(Object.fromEntries(users)));
-        fs.renameSync(DB + '.tmp', DB); // nie halb geschriebene Datei
+        save();
     } else if (!u || hash(pw, u.salt) !== u.hash) return { error: 'Name oder Passwort falsch' };
     const token = crypto.randomBytes(24).toString('hex');
     sessions.set(token, users.get(key).name);
@@ -35,9 +72,9 @@ function updateLobby() {
     lobby.players.forEach(n => send(n, { type: 'lobby', players: lobby.players, seconds: Math.ceil((lobby.end - Date.now()) / 1000) }));
 }
 function startMatch() {
-    const match = { players: lobby.players, host: lobby.players[0], over: false };
+    const match = { players: lobby.players, roster: [...lobby.players], paid: lobby.players.map(() => 0), host: lobby.players[0], over: false };
     clearTimeout(lobby.timer); lobby = null;
-    match.players.forEach(n => { matches.set(n, match); send(n, { type: 'start', host: match.host, players: match.players }); });
+    match.players.forEach(n => { matches.set(n, match); send(n, { type: 'start', host: match.host, players: match.players, skins: match.roster.map(p => userOf(p).equipped || null) }); });
 }
 function join(name) {
     if (matches.has(name) || lobby?.players.includes(name)) return;
@@ -65,9 +102,12 @@ function leave(name) {
 function handle(name, msg) {
     if (msg.type === 'join') return join(name);
     if (msg.type === 'leave') return leave(name);
+    if (msg.type === 'buy') return buy(name);
+    if (msg.type === 'equip') return equip(name, msg.skin);
     const m = matches.get(name);
     if (!m) return;
     if (name === m.host) { // Spielstand vom Host an alle anderen
+        if (msg.type === 'state') reward(m, msg);
         if (msg.over) m.over = true;
         m.players.forEach(n => { if (n !== name && matches.get(n) === m) send(n, msg); });
     } else if (msg.type === 'input') send(m.host, { ...msg, name });
@@ -89,6 +129,7 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         res.write(': ok\n\n');
         streams.set(name, res);
+        sendProfile(name);
         return req.on('close', () => { if (streams.get(name) === res) { streams.delete(name); leave(name); } });
     }
     let body = '';
