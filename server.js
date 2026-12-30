@@ -16,7 +16,8 @@ const send = (name, msg) => streams.get(name)?.write(`data: ${JSON.stringify(msg
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
 function auth({ type, name, pw }) {
-    if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || typeof pw !== 'string' || pw.length < 4) return { error: 'Name: 3-16 Buchstaben/Zahlen, Passwort: mind. 4 Zeichen' };
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) return { error: 'Name: 3 bis 16 Buchstaben oder Zahlen' };
+    if (typeof pw !== 'string' || pw.length < 4) return { error: 'Passwort: mindestens 4 Zeichen' };
     const key = name.toLowerCase(), u = users.get(key);
     if (type === 'register') {
         if (u) return { error: 'Name ist schon vergeben' };
@@ -54,11 +55,16 @@ function leave(name) {
     if (!m) return;
     matches.delete(name);
     if (m.over) return;
-    if (name === m.host) m.players.forEach(n => { if (matches.delete(n)) send(n, { type: 'abort' }); });
-    else send(m.host, { type: 'left', name });
+    if (name !== m.host) return send(m.host, { type: 'left', name });
+    // Host ist weg: der nächste Spieler übernimmt die Berechnung
+    m.players = m.players.filter(n => matches.get(n) === m);
+    if (!m.players.length) return;
+    m.host = m.players[0];
+    m.players.forEach(n => send(n, { type: 'host', host: m.host, players: m.players }));
 }
 function handle(name, msg) {
     if (msg.type === 'join') return join(name);
+    if (msg.type === 'leave') return leave(name);
     const m = matches.get(name);
     if (!m) return;
     if (name === m.host) { // Spielstand vom Host an alle anderen

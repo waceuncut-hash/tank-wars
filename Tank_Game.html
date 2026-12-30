@@ -115,6 +115,7 @@
             $('start-btn').disabled = true;
             $('menu').classList.add('hidden');
             $('lobby').classList.remove('hidden');
+            $('msg').innerText = '';
             send({ type: 'join' });
         }
 
@@ -150,15 +151,27 @@
             } else if (m.type === 'left') {
                 humans = humans.filter(n => n !== m.name);
                 tanks.find(t => t.isPlayer && t.name === m.name)?.explode();
-            } else if (m.type === 'abort') {
-                alert('Der Host hat das Spiel verlassen.'); location.reload();
+            } else if (m.type === 'host') {
+                if (!player) { // Runde hatte noch nicht angefangen
+                    leaveMatch(); $('msg').innerText = 'Der Host hat das Spiel verlassen.';
+                    return;
+                }
+                humans = m.players; isHost = m.host === myName;
+                if (isHost) {
+                    bullets = [];
+                    tanks.filter(t => t.isPlayer && !humans.includes(t.name)).forEach(t => t.explode());
+                }
             }
         }
 
         function leaveMatch() {
-            gameState = "MENU";
-            events.close();
-            setTimeout(() => location.reload(), 500);
+            gameState = "MENU"; player = null; spectateTarget = null; particles = []; fire = false; keys = {};
+            send({ type: 'leave' });
+            document.querySelectorAll('.hud').forEach(h => h.classList.add('hidden'));
+            $('leave-btn').classList.add('hidden');
+            $('lobby').classList.add('hidden');
+            $('menu').classList.remove('hidden');
+            $('start-btn').disabled = false;
         }
 
         // Ist der Punkt auf dem Bildschirm eines Spielers, der bei p steht?
@@ -287,7 +300,7 @@
                 this.radius = 24; this.trackTimer = 0;
                 this.lastDamage = Date.now();
                 this.kills = 0; this.input = {};
-                this.maxSpeed = isPlayer ? 3.6 : 2.6;
+                this.maxSpeed = isPlayer ? 5.4 : 3.9;
             }
 
             draw() {
@@ -482,10 +495,7 @@
                 camera.y = player.y - canvas.height/2; 
             } else {
                 document.getElementById('spectator-ui').classList.remove('hidden');
-                // Der Host berechnet die Runde: er kann erst gehen, wenn keine Freunde mehr drin sind
                 $('leave-btn').classList.remove('hidden');
-                $('leave-btn').disabled = isHost && humans.length > 1;
-                $('leave-btn').innerText = $('leave-btn').disabled ? "Du bist Host" : "Verlassen";
                 if (!spectateTarget || spectateTarget.destroyed) spectateTarget = tanks.find(t => !t.destroyed);
                 if (spectateTarget) { 
                     camera.x = spectateTarget.x - canvas.width/2; 
@@ -557,7 +567,7 @@
                 ctx.font = "900 65px 'Segoe UI', sans-serif"; 
                 ctx.textAlign = "center";
                 ctx.fillText(winner ? (winner === player ? "VICTORY ROYALE!" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", canvas.width/2, canvas.height/2);
-                setTimeout(()=>location.reload(), 5000); 
+                setTimeout(leaveMatch, 5000); 
                 return;
             }
 
