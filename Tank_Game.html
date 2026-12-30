@@ -3,19 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tank Wars - HD Battle Royale</title>
+    <title>Tank Wars - 20 Player Battle Royale</title>
     <style>
-        :root { --primary: #2ecc71; --danger: #e74c3c; --zone: #00d2ff; --ui-bg: rgba(10, 15, 20, 0.92); }
+        :root { --primary: #2ecc71; --danger: #e74c3c; --zone: #00d2ff; --gold: #f1c40f; --ui-bg: rgba(10, 15, 20, 0.92); }
         body { margin: 0; background: #050508; color: white; font-family: 'Segoe UI', sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
         #game-container { position: relative; border: 3px solid #333; box-shadow: 0 0 60px rgba(0,0,0,0.9); border-radius: 8px; overflow: hidden; }
         canvas { background: #121317; display: block; }
         
         .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(15px); background: rgba(5, 7, 10, 0.85); transition: opacity 0.5s ease; }
         h1 { font-size: 65px; color: var(--primary); letter-spacing: 12px; margin: 0; text-shadow: 0 0 25px rgba(46, 204, 113, 0.6); font-weight: 900; }
-        .lobby-box { width: 420px; background: rgba(255,255,255,0.03); padding: 25px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); margin-top: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
-        .player-row { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); font-family: monospace; font-size: 16px; }
-        .btn { padding: 16px 50px; background: var(--primary); border: none; color: #000; cursor: pointer; font-weight: 800; text-transform: uppercase; letter-spacing: 3px; font-size: 18px; border-radius: 6px; box-shadow: 0 0 25px rgba(46, 204, 113, 0.4); transition: all 0.2s ease; }
+        .lobby-box { width: 420px; background: rgba(255,255,255,0.03); padding: 25px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); margin-top: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .player-row { display: flex; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); font-family: monospace; font-size: 15px; }
+        .btn { padding: 14px 40px; background: var(--primary); border: none; color: #000; cursor: pointer; font-weight: 800; text-transform: uppercase; letter-spacing: 3px; font-size: 16px; border-radius: 6px; box-shadow: 0 0 25px rgba(46, 204, 113, 0.4); transition: all 0.2s ease; }
         .btn:hover { transform: translateY(-2px); box-shadow: 0 0 35px rgba(46, 204, 113, 0.7); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
 
         .hud { position: absolute; padding: 12px 20px; background: var(--ui-bg); border: 1px solid rgba(255,255,255,0.1); font-family: 'Courier New', monospace; pointer-events: none; z-index: 50; border-radius: 8px; backdrop-filter: blur(5px); }
         #stats { top: 20px; left: 20px; font-size: 18px; line-height: 1.5; }
@@ -29,40 +30,44 @@
     <div id="game-container">
         <div id="menu" class="overlay">
             <h1>TANK WARS</h1>
-            <p style="letter-spacing: 6px; color: #7f8c8d; font-size: 14px; margin-top: 5px;">HD BATTLE ROYALE</p>
+            <p style="letter-spacing: 6px; color: #7f8c8d; font-size: 14px; margin-top: 5px;">20 PLAYER BATTLE ROYALE</p>
             <div id="login" class="lobby-box" style="display:flex; flex-direction:column; gap:10px; width:300px;">
-                <input id="name" placeholder="Name" maxlength="16" style="padding:10px;">
-                <input id="pw" type="password" placeholder="Passwort" style="padding:10px;">
+                <input id="name" placeholder="Name" maxlength="16" style="padding:10px; border-radius:4px; border:1px solid #444; background:#111; color:#fff;">
+                <input id="pw" type="password" placeholder="Passwort" style="padding:10px; border-radius:4px; border:1px solid #444; background:#111; color:#fff;">
                 <button class="btn" onclick="auth('login')">Anmelden</button>
-                <button class="btn" onclick="auth('register')">Konto erstellen</button>
+                <button class="btn" style="background:#34495e; color:#fff;" onclick="auth('register')">Konto erstellen</button>
             </div>
-            <button class="btn hidden" id="start-btn" style="margin-top: 30px;" onclick="startMatchmaking()">Match Finden</button>
-            <div id="extras" class="hidden" style="text-align:center; margin-top:20px;">
-                <div style="color:#f1c40f; font-size:22px; font-weight:bold;">GOLD: <span id="gold">0</span></div>
-                <button class="btn" style="padding:10px 25px; margin-top:10px;" onclick="showPanel('shop')">Shop</button>
-                <button class="btn" style="padding:10px 25px; margin-top:10px;" onclick="showPanel('inventar')">Inventar</button>
-                <div id="panel" class="lobby-box hidden" style="max-height:300px; overflow:auto;"></div>
+            <button class="btn hidden" id="start-btn" style="margin-top: 20px;" onclick="startMatchmaking()">Match Finden</button>
+            <div id="extras" class="hidden" style="text-align:center; margin-top:15px;">
+                <div style="color:var(--gold); font-size:22px; font-weight:bold;">GOLD: <span id="gold">0</span></div>
+                <div style="display:flex; gap:10px; justify-content:center; margin-top:10px;">
+                    <button class="btn" style="padding:8px 20px; font-size:14px;" onclick="showPanel('shop')">Shop</button>
+                    <button class="btn" style="padding:8px 20px; font-size:14px; background:#9b59b6; color:#fff;" onclick="showPanel('inventar')">Garage</button>
+                </div>
+                <div id="panel" class="lobby-box hidden" style="max-height:220px; overflow-y:auto;"></div>
             </div>
-            <p id="msg" style="color: var(--danger)"></p>
+            <p id="msg" style="color: var(--danger); font-weight:bold;"></p>
         </div>
+
         <div id="lobby" class="overlay hidden">
-            <h1 style="font-size: 45px;">LOBBY</h1>
+            <h1 style="font-size: 45px;">LOBBY (20 MAX)</h1>
             <div id="lobby-timer" style="font-size: 45px; color: var(--primary); font-weight: bold; margin-top: 10px;">30</div>
-            <div class="lobby-box" id="lobby-list">
+            <div class="lobby-box" id="lobby-list" style="max-height:250px; overflow-y:auto;">
                 <div class="player-row" style="color: var(--primary);"><span>DU (Kommandant)</span><span>BEREIT</span></div>
             </div>
-            <p style="color: #7f8c8d; font-size: 13px; letter-spacing: 2px; margin-top: 15px;">WARTE AUF GEGNER...</p>
+            <p style="color: #7f8c8d; font-size: 13px; letter-spacing: 2px; margin-top: 15px;">SUCHE MITSPIELER...</p>
         </div>
+
         <div id="stats" class="hud hidden">
             <div style="color: var(--danger)">ARMOR: <span id="hp-display"></span></div>
-            <div style="color: var(--primary)">ALIVE: <span id="alive-display">10</span></div>
+            <div style="color: var(--primary)">LEBEND: <span id="alive-display">20</span></div>
             <div style="color: var(--zone)">HEILUNG: <span id="heal-display"></span></div>
-            <div style="color: #f1c40f">KILLS: <span id="kill-display">0</span></div>
+            <div style="color: var(--gold)">KILLS: <span id="kill-display">0</span></div>
         </div>
         <div id="spectator-ui" class="hud hidden">SPECTATING: <span id="target-name">...</span></div>
-        <div id="zone-info" class="hud hidden">ZONE: <span id="zone-clock">02:00</span></div>
+        <div id="zone-info" class="hud hidden">ZONE CLOSING: <span id="zone-clock">01:15</span></div>
         <div id="minimap-box" class="hud hidden"><canvas id="minimap" width="180" height="180"></canvas></div>
-        <button id="leave-btn" class="btn hidden" style="position:absolute; bottom:25px; right:25px; z-index:60;" onclick="leaveMatch()">Verlassen</button>
+        <button id="leave-btn" class="btn hidden" style="position:absolute; bottom:25px; right:25px; z-index:60; background:#e74c3c; color:#fff;" onclick="leaveMatch()">Verlassen</button>
         <canvas id="gameCanvas" width="1200" height="800"></canvas>
     </div>
 
@@ -71,14 +76,25 @@
         const ctx = canvas.getContext('2d');
         const miniCtx = document.getElementById('minimap').getContext('2d');
 
-        const WORLD_SIZE = 3200;
-        const MATCH_DURATION = 120; // 2 Minuten Zone
-        let gameState = "MENU", matchStartTime = 0, kills = 0, keys = {}, bullets = [], tanks = [], obstacles = [], particles = [], trackMarks = [];
-        let player, camera = { x: 0, y: 0 }, mouse = { x: 0, y: 0 }, zoneRadius = 2400;
+        const WORLD_SIZE = 3600; 
+        const MATCH_DURATION = 75; // FASTER ZONE: 75 Sekunden bis Kollaps!
+        let gameState = "MENU", matchStartTime = 0, kills = 0, keys = {}, bullets = [], tanks = [], obstacles = [], particles = [], trackMarks = [], fireworks = [];
+        let player, camera = { x: 0, y: 0 }, mouse = { x: 0, y: 0 }, zoneRadius = 2600;
         let spectateTarget = null;
 
-        const botNames = ["Viper", "Phantom", "Iron_Vanguard", "Apex_Predator", "Ghost_Recon", "Steel_Titan", "War_Machine", "Shadow_Wolf", "Havoc"];
-        const tankColors = ["#e74c3c", "#3498db", "#9b59b6", "#e67e22", "#1abc9c", "#d35400", "#c0392b", "#16a085", "#7f8c8d"];
+        // 19 BOT NAMES FOR 20-PLAYER LOBBY
+        const botNames = ["Viper", "Phantom", "Iron_Vanguard", "Apex_Predator", "Ghost_Recon", "Steel_Titan", "War_Machine", "Shadow_Wolf", "Havoc", "Destroyer", "Blitz", "Overlord", "Nemesis", "Raptor", "Stryker", "Vortex", "Brimstone", "Valiant", "Warlord"];
+        const tankColors = ["#e74c3c", "#3498db", "#9b59b6", "#e67e22", "#1abc9c", "#d35400", "#c0392b", "#16a085", "#7f8c8d", "#2c3e50", "#8e44ad", "#d35400", "#f39c12", "#bdc3c7", "#27ae60", "#2980b9", "#e74c3c", "#f1c40f", "#e67e22"];
+
+        // --- NEW MODERN SKINS DEFINITION (Replaced old ones) ---
+        const SKINS = {
+            cyber: { name: "Neon Cyber", color: "#00ffff" },
+            stealth: { name: "Stealth Camo", color: "#2c3e50" },
+            lava: { name: "Flüssig Lava", color: "#ff3300" },
+            plasma: { name: "Plasma Charge", color: "#9b59b6" },
+            gold: { name: "Königs-Gold", color: "#f1c40f" },
+            titan: { name: "Titan Panzer", color: "#f39c12" }
+        };
 
         window.addEventListener('keydown', e => keys[e.code] = true);
         window.addEventListener('keyup', e => keys[e.code] = false);
@@ -94,7 +110,6 @@
         const $ = id => document.getElementById(id);
         const post = (url, data) => fetch(url, { method: 'POST', body: JSON.stringify(data) }).then(r => r.json());
 
-        // Nachrichten nacheinander senden, damit die Reihenfolge stimmt
         function send(msg) {
             pending = true;
             queue = queue.then(() => post('/msg', { token, msg })).catch(() => {}).then(() => pending = false);
@@ -106,7 +121,7 @@
                 if (r.error) return $('msg').innerText = r.error;
                 sessionStorage.setItem('tank', JSON.stringify(r));
                 loggedIn(r);
-            } catch { $('msg').innerText = 'Server nicht erreichbar (node server.js starten und http://localhost:3000 öffnen)'; }
+            } catch { $('msg').innerText = 'Server nicht erreichbar! Bitte node server.js starten.'; }
         }
 
         function loggedIn(r) {
@@ -129,7 +144,7 @@
         function onMessage(m) {
             if (m.type === 'profile') {
                 profile = m; $('gold').innerText = m.gold;
-                if (m.got) $('msg').innerText = 'Gezogen: ' + SKINS[m.got].name + '!';
+                if (m.got && SKINS[m.got]) $('msg').innerText = 'Freigeschaltet: ' + SKINS[m.got].name + '!';
                 renderPanel();
             } else if (m.type === 'lobby') {
                 let time = m.seconds;
@@ -162,10 +177,7 @@
                 humans = humans.filter(n => n !== m.name);
                 tanks.find(t => t.isPlayer && t.name === m.name)?.explode();
             } else if (m.type === 'host') {
-                if (!player) { // Runde hatte noch nicht angefangen
-                    leaveMatch(); $('msg').innerText = 'Der Host hat das Spiel verlassen.';
-                    return;
-                }
+                if (!player) { leaveMatch(); $('msg').innerText = 'Der Host hat das Spiel verlassen.'; return; }
                 humans = m.players; isHost = m.host === myName;
                 if (isHost) {
                     bullets = [];
@@ -175,34 +187,38 @@
         }
 
         let profile = { gold: 0, skins: [], equipped: null }, panel = null, humanSkins = [];
-        function showPanel(name) {
-            panel = panel === name ? null : name;
-            renderPanel();
-        }
+        function showPanel(name) { panel = panel === name ? null : name; renderPanel(); }
         function renderPanel() {
             const box = $('panel');
             box.classList.toggle('hidden', !panel);
             box.innerHTML = '';
             if (!panel) return;
-            const row = (label, button, action, skin) => {
+            const row = (label, button, action, skinKey) => {
                 const r = document.createElement('div'); r.className = 'player-row'; r.style.alignItems = 'center';
                 const text = document.createElement('span'); text.textContent = label;
-                if (skin) { const dot = document.createElement('span'); dot.className = 'swatch'; dot.dataset.skin = skin; dot.style.cssText = 'display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:8px;vertical-align:middle;'; dot.style.background = skinColor(skin); text.prepend(dot); }
-                const b = document.createElement('button'); b.textContent = button; b.disabled = !action; b.onclick = action;
+                if (skinKey && SKINS[skinKey]) { 
+                    const dot = document.createElement('span'); 
+                    dot.style.cssText = 'display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:middle;background:' + SKINS[skinKey].color; 
+                    text.prepend(dot); 
+                }
+                const b = document.createElement('button'); b.className = 'btn'; b.style.cssText = 'padding:4px 12px; font-size:12px;'; b.textContent = button; b.disabled = !action; b.onclick = action;
                 r.append(text, b); box.appendChild(r);
             };
             const all = profile.skins.length === Object.keys(SKINS).length;
             if (panel === 'shop') {
-                row('Zufälliger Skin (25 Gold)', all ? 'Alle gezogen' : 'Ziehen', !all && profile.gold >= 25 ? () => send({ type: 'buy' }) : null);
+                row('Kiste Öffnen (25 Gold)', all ? 'Alle freigeschaltet' : 'Kaufen', !all && profile.gold >= 25 ? () => send({ type: 'buy' }) : null);
                 Object.keys(SKINS).forEach(k => row(SKINS[k].name, profile.skins.includes(k) ? 'Besitzt du' : '?', null, k));
             } else {
-                [null, ...profile.skins].forEach(k => row(k ? SKINS[k].name : 'Standard', profile.equipped === k ? 'Ausgerüstet' : 'Ausrüsten', profile.equipped === k ? null : () => send({ type: 'equip', skin: k }), k));
+                [null, ...profile.skins].forEach(k => {
+                    if (k === null || SKINS[k]) {
+                        row(k ? SKINS[k].name : 'Standard Green', profile.equipped === k ? 'Aktiv' : 'Ausrüsten', profile.equipped === k ? null : () => send({ type: 'equip', skin: k }), k);
+                    }
+                });
             }
         }
-        setInterval(() => document.querySelectorAll('.swatch').forEach(d => d.style.background = skinColor(d.dataset.skin)), 100);
 
         function leaveMatch() {
-            gameState = "MENU"; player = null; spectateTarget = null; particles = []; fire = false; keys = {};
+            gameState = "MENU"; player = null; spectateTarget = null; particles = []; fireworks = []; fire = false; keys = {};
             send({ type: 'leave' });
             document.querySelectorAll('.hud').forEach(h => h.classList.add('hidden'));
             $('leave-btn').classList.add('hidden');
@@ -211,7 +227,6 @@
             $('start-btn').disabled = false;
         }
 
-        // Ist der Punkt auf dem Bildschirm eines Spielers, der bei p steht?
         const onScreen = (p, q) => Math.abs(p.x - q.x) < canvas.width/2 && Math.abs(p.y - q.y) < canvas.height/2;
 
         function snapshot() {
@@ -224,22 +239,23 @@
         function applyState(s) {
             matchStartTime = Date.now() - s.elapsed;
             s.tanks.forEach((d, i) => {
+                if (!tanks[i]) return;
                 const t = tanks[i];
                 const [x, y, angle, turret, health, destroyed, recoil, age, k] = d;
                 if (destroyed && !t.destroyed) t.explode();
                 Object.assign(t, { x, y, angle, turretAngle: turret, health, destroyed, recoil, lastDamage: Date.now() - age, kills: k });
             });
-            kills = player.kills;
+            if (player) kills = player.kills;
             bullets = s.bullets.map(([x, y]) => Object.assign(new Bullet(0, 0, 0, null), { x, y }));
         }
 
         function localInput() {
             return { up: !!keys.KeyW, down: !!keys.KeyS, left: !!keys.KeyA, right: !!keys.KeyD,
-                aim: Math.atan2(mouse.y + camera.y - player.y, mouse.x + camera.x - player.x) };
+                aim: Math.atan2(mouse.y + camera.y - (player ? player.y : 0), mouse.x + camera.x - (player ? player.x : 0)) };
         }
 
         function showBattle() {
-            gameState = "PLAYING"; overSince = 0;
+            gameState = "PLAYING"; overSince = 0; winner = null;
             document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
             document.querySelectorAll('.hud').forEach(h => h.classList.remove('hidden'));
             $('spectator-ui').classList.add('hidden');
@@ -254,25 +270,30 @@
         }
 
         function clearLine(x1, y1, x2, y2, r) {
-            const n = Math.ceil(Math.hypot(x2-x1, y2-y1) / 8);
+            const n = Math.ceil(Math.hypot(x2-x1, y2-y1) / 12);
             for (let i = 1; i <= n; i++) if (isWall(x1 + (x2-x1)*i/n, y1 + (y2-y1)*i/n, r)) return false;
             return true;
         }
 
-        // Breitensuche auf einem 40px-Raster; liefert Wegpunkte bis zum Ziel (oder so nah wie möglich)
+        // OPTIMIZED SAFE PATHFINDING (PERFORMANCE SAFE)
         function findPath(from, to) {
-            const C = 40, N = WORLD_SIZE / C;
+            const C = 60, N = Math.floor(WORLD_SIZE / C);
             const cell = p => Math.floor(p.y / C) * N + Math.floor(p.x / C);
             const point = c => ({ x: (c % N + 0.5) * C, y: (Math.floor(c / N) + 0.5) * C });
             const start = cell(from), target = point(cell(to)), prev = new Map([[start, null]]), queue = [start];
-            let best = start, bestDist = Infinity;
-            for (let i = 0; i < queue.length && bestDist > 0; i++) {
-                const c = queue[i], p = point(c), d = Math.hypot(p.x - target.x, p.y - target.y);
+            let best = start, bestDist = Infinity, iterations = 0;
+            
+            while(queue.length > 0 && iterations < 80) { // Strictly limited loop to prevent freezes
+                iterations++;
+                const c = queue.shift(), p = point(c), d = Math.hypot(p.x - target.x, p.y - target.y);
                 if (d < bestDist) { best = c; bestDist = d; }
+                if (bestDist < C) break;
+                
                 for (const [dx, dy] of [[C,0],[-C,0],[0,C],[0,-C]]) {
                     const q = { x: p.x + dx, y: p.y + dy };
-                    if (isWall(q.x, q.y, from.radius) || prev.has(cell(q))) continue;
-                    prev.set(cell(q), c); queue.push(cell(q));
+                    const qCell = cell(q);
+                    if (isWall(q.x, q.y, from.radius) || prev.has(qCell)) continue;
+                    prev.set(qCell, c); queue.push(qCell);
                 }
             }
             const path = [];
@@ -281,12 +302,12 @@
         }
 
         function getSafeSpawn() {
-            let x, y, safe = false, attempts = 0;
-            while (!safe && attempts < 500) {
-                x = 100 + Math.random() * (WORLD_SIZE - 200);
-                y = 100 + Math.random() * (WORLD_SIZE - 200);
-                // Abstand zu anderen Panzern, zu Spielern besonders groß
-                if (!isWall(x, y, 50) && tanks.every(t => Math.hypot(t.x - x, t.y - y) > (t.isPlayer ? 700 : 120))) safe = true;
+            let x = 200 + Math.random() * (WORLD_SIZE - 400);
+            let y = 200 + Math.random() * (WORLD_SIZE - 400);
+            let attempts = 0;
+            while (isWall(x, y, 50) && attempts < 100) {
+                x = 200 + Math.random() * (WORLD_SIZE - 400);
+                y = 200 + Math.random() * (WORLD_SIZE - 400);
                 attempts++;
             }
             return { x, y };
@@ -294,17 +315,18 @@
 
         function initBattle() {
             matchStartTime = Date.now();
-            kills = 0; bullets = []; particles = [];
+            kills = 0; bullets = []; particles = []; fireworks = [];
             generateMap();
 
             tanks = [];
-            for (let i = 0; i < 10; i++) {
+            // 20 PLAYERS TOTAL
+            for (let i = 0; i < 20; i++) {
                 const human = i < humans.length, b = i - humans.length;
                 const spawn = getSafeSpawn();
-                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[9 - i]) : tankColors[b], human ? humans[i] : botNames[b], human));
+                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[i]) : tankColors[b % tankColors.length], human ? humans[i] : botNames[b], human));
             }
             player = tanks[0];
-            humanSkins.forEach((k, i) => tanks[i].skin = k);
+            humanSkins.forEach((k, i) => { if(tanks[i]) tanks[i].skin = k; });
 
             send({ type: 'init', obstacles, tanks: tanks.map(t => ({ color: t.color, name: t.name, human: t.isPlayer, skin: t.skin })), state: snapshot() });
             showBattle();
@@ -313,31 +335,14 @@
 
         function generateMap() {
             obstacles = []; trackMarks = [];
-            for(let i=0; i<55; i++) {
+            for(let i=0; i<65; i++) {
                 obstacles.push({ 
-                    x: 100 + Math.random()*(WORLD_SIZE-400), 
-                    y: 100 + Math.random()*(WORLD_SIZE-400), 
+                    x: 150 + Math.random()*(WORLD_SIZE-500), 
+                    y: 150 + Math.random()*(WORLD_SIZE-500), 
                     w: 120 + Math.random()*160, 
                     h: 120 + Math.random()*160 
                 });
             }
-        }
-
-        // [Startfarbton, Farbbereich, Tempo, Helligkeit]
-        const SKINS = {
-            regenbogen: { name: "Regenbogen", c: [0, 360, 0.12, 55] },
-            feuer: { name: "Feuer", c: [0, 50, 0.005, 52] },
-            eis: { name: "Eis", c: [180, 45, 0.003, 70] },
-            gift: { name: "Gift", c: [75, 70, 0.005, 48] },
-            galaxie: { name: "Galaxie", c: [230, 90, 0.003, 50] },
-            gold: { name: "Gold", c: [38, 18, 0.006, 55] }
-        };
-        function skinColor(id) {
-            const [start, range, speed, light] = SKINS[id].c, t = Date.now() * speed;
-            const hue = start + (range === 360 ? t % 360 : (Math.sin(t) + 1) / 2 * range);
-            const l = light / 100, a = 0.85 * Math.min(l, 1 - l);
-            const f = n => { const k = (n + hue / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-            return "#" + f(0) + f(8) + f(4);
         }
 
         function shadeColor(color, percent) {
@@ -356,47 +361,61 @@
                 this.radius = 24; this.trackTimer = 0;
                 this.lastDamage = Date.now();
                 this.kills = 0; this.input = {};
-                this.maxSpeed = isPlayer ? 5.4 : 3.9;
+                this.maxSpeed = isPlayer ? 5.6 : 4.0;
             }
 
             draw() {
                 if (this.destroyed) return;
-                const color = this.skin ? skinColor(this.skin) : this.color;
+                let baseColor = (this.skin && SKINS[this.skin]) ? SKINS[this.skin].color : this.color;
                 ctx.save(); ctx.translate(this.x, this.y);
 
-                // Scheinwerfer
+                // Front Light
                 ctx.save(); ctx.rotate(this.angle);
                 let lightGrad = ctx.createRadialGradient(25, 0, 5, 200, 0, 100);
                 lightGrad.addColorStop(0, "rgba(255, 255, 220, 0.25)"); lightGrad.addColorStop(1, "rgba(255, 255, 220, 0)");
                 ctx.fillStyle = lightGrad; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(250, -80); ctx.lineTo(250, 80); ctx.closePath(); ctx.fill(); ctx.restore();
 
-                // Schatten
+                // Shadow
                 ctx.save(); ctx.translate(5, 8); ctx.rotate(this.angle); ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(-28, -22, 56, 44); ctx.restore();
 
-                // Ketten & Chassis
+                // Tracks & Hull
                 ctx.save(); ctx.rotate(this.angle);
                 ctx.fillStyle = "#18181a"; ctx.fillRect(-28, -24, 56, 11); ctx.fillRect(-28, 13, 56, 11);
                 ctx.fillStyle = "#33353a";
                 for(let i = -22; i <= 22; i += 11) { ctx.beginPath(); ctx.arc(i, -18, 4, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(i, 19, 4, 0, Math.PI*2); ctx.fill(); }
                 
-                let bodyGrad = ctx.createLinearGradient(-24, -18, 24, 18); 
-                bodyGrad.addColorStop(0, shadeColor(color, 20)); bodyGrad.addColorStop(0.5, color); bodyGrad.addColorStop(1, shadeColor(color, -40));
+                // RENDERING NEW MODEL PATTERNS PER SKIN
+                let bodyGrad = ctx.createLinearGradient(-24, -18, 24, 18);
+                bodyGrad.addColorStop(0, shadeColor(baseColor, 25)); 
+                bodyGrad.addColorStop(0.5, baseColor); 
+                bodyGrad.addColorStop(1, shadeColor(baseColor, -40));
                 ctx.fillStyle = bodyGrad; ctx.strokeStyle = "#0d0d0f"; ctx.lineWidth = 2;
                 ctx.fillRect(-24, -18, 48, 36); ctx.strokeRect(-24, -18, 48, 36);
                 
-                ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(-20, -10, 10, 20); ctx.fillStyle = "rgba(255,255,255,0.1)"; ctx.fillRect(-22, -16, 4, 32);
+                // SKIN MODEL DETAILS
+                if (this.skin === 'cyber') {
+                    ctx.strokeStyle = "#00ffff"; ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(-20, -10); ctx.lineTo(15, -10); ctx.lineTo(20, 0); ctx.stroke();
+                } else if (this.skin === 'titan') {
+                    ctx.fillStyle = "#111"; // Hazard stripes
+                    ctx.fillRect(-10, -14, 5, 28); ctx.fillRect(5, -14, 5, 28);
+                } else if (this.skin === 'lava') {
+                    ctx.fillStyle = "#ffdd00"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI*2); ctx.fill();
+                }
+
+                ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(-20, -10, 10, 20);
                 ctx.restore();
 
-                // Turm
+                // Turret
                 ctx.save(); ctx.rotate(this.isPlayer ? this.turretAngle : this.angle);
                 let barrelGrad = ctx.createLinearGradient(0, -6, 0, 6); barrelGrad.addColorStop(0, "#444"); barrelGrad.addColorStop(1, "#111");
                 ctx.fillStyle = barrelGrad; ctx.fillRect(8 - this.recoil, -5, 38, 10); ctx.fillStyle = "#151515"; ctx.fillRect(40 - this.recoil, -7, 8, 14);
-                let turretGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 20); turretGrad.addColorStop(0, shadeColor(color, 35)); turretGrad.addColorStop(0.7, color); turretGrad.addColorStop(1, shadeColor(color, -50));
+                let turretGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 20); turretGrad.addColorStop(0, shadeColor(baseColor, 35)); turretGrad.addColorStop(0.7, baseColor); turretGrad.addColorStop(1, shadeColor(baseColor, -50));
                 ctx.fillStyle = turretGrad; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke();
                 ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.beginPath(); ctx.arc(-5, 3, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
                 ctx.restore(); ctx.restore();
 
-                // Overhead HP Bar
+                // Overhead Health Bar
                 ctx.save(); ctx.translate(this.x, this.y - 45); ctx.fillStyle = "white"; ctx.font = "bold 13px 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "black"; ctx.shadowBlur = 4; ctx.fillText(this.name, 0, -8);
                 ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(-20, -4, 40, 6);
                 let hpPercent = Math.max(0, this.health / this.maxHealth);
@@ -427,16 +446,15 @@
                         const stop = sees && Math.hypot(nearest.x-this.x, nearest.y-this.y) <= 200;
                         let goal = nearest;
                         if (!clearLine(this.x, this.y, nearest.x, nearest.y, this.radius)) {
-                            // Weg alle halbe Sekunde neu berechnen
-                            if (!this.path || Date.now() >= this.nextPath) { this.path = findPath(this, nearest); this.nextPath = Date.now() + 500; }
-                            while (this.path.length > 1 && (Math.hypot(this.path[0].x-this.x, this.path[0].y-this.y) < 8 || clearLine(this.x, this.y, this.path[1].x, this.path[1].y, this.radius))) this.path.shift();
-                            goal = this.path[0] || nearest;
+                            if (!this.path || Date.now() >= this.nextPath) { this.path = findPath(this, nearest); this.nextPath = Date.now() + 600; }
+                            while (this.path && this.path.length > 1 && (Math.hypot(this.path[0].x-this.x, this.path[0].y-this.y) < 12 || clearLine(this.x, this.y, this.path[1].x, this.path[1].y, this.radius))) this.path.shift();
+                            if (this.path && this.path.length > 0) goal = this.path[0];
                         }
                         if (stop) goal = nearest;
                         let diff = Math.atan2(goal.y-this.y, goal.x-this.x) - this.angle;
                         while(diff < -Math.PI) diff += Math.PI*2; while(diff > Math.PI) diff -= Math.PI*2;
                         this.angle += Math.max(-0.07, Math.min(0.07, diff));
-                        if (!stop && Math.abs(diff) < 0.2) move = this.maxSpeed;
+                        if (!stop && Math.abs(diff) < 0.25) move = this.maxSpeed;
                         if (sees && Math.abs(diff) < 0.35 && (!nearest.isPlayer || onScreen(nearest, this))) this.shoot();
                     }
                 }
@@ -447,14 +465,14 @@
                 }
 
                 if (Math.hypot(this.x - WORLD_SIZE/2, this.y - WORLD_SIZE/2) > zoneRadius) {
-                    this.health -= 0.008; this.lastDamage = Date.now();
-                    if(Math.random() > 0.7) particles.push(new Particle(this.x, this.y, "#00d2ff", 3, 2));
+                    this.health -= 0.012; this.lastDamage = Date.now(); // AGGRESSIVE ZONE DAMAGE
+                    if(Math.random() > 0.6) particles.push(new Particle(this.x, this.y, "#00d2ff", 3, 2));
                 }
                 if (this.health <= 0) this.explode();
 
                 let nx = this.x + Math.cos(this.angle)*move, ny = this.y + Math.sin(this.angle)*move;
                 if (!isWall(nx, ny, this.radius)) { this.x = nx; this.y = ny; }
-                else if (!this.isPlayer) { // an der Wand entlang rutschen
+                else if (!this.isPlayer) {
                     if (!isWall(nx, this.y, this.radius)) this.x = nx;
                     else if (!isWall(this.x, ny, this.radius)) this.y = ny;
                 }
@@ -481,7 +499,6 @@
             constructor(x, y, angle, owner) {
                 this.x = x + Math.cos(angle)*46; this.y = y + Math.sin(angle)*46;
                 this.angle = angle; this.speed = 16; this.owner = owner; this.alive = true;
-                // Bot-Schüsse treffen nur Menschen, die den Bot beim Abfeuern gesehen haben
                 this.unseen = owner && !owner.isPlayer ? tanks.filter(t => t.isPlayer && !onScreen(t, owner)) : [];
             }
             update() {
@@ -513,6 +530,19 @@
             }
             update() { this.x+=this.vx; this.y+=this.vy; this.life-=0.025; }
             draw() { ctx.save(); ctx.globalAlpha = Math.max(0, this.life); ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, Math.max(0, this.size*this.life), 0, Math.PI*2); ctx.fill(); ctx.restore(); }
+        }
+
+        // FIREWORKS / CONFETTI FOR VICTORY ANIMATION
+        class FireworkParticle {
+            constructor(x, y) {
+                this.x = x; this.y = y;
+                let a = Math.random() * Math.PI * 2, sp = 2 + Math.random() * 10;
+                this.vx = Math.cos(a) * sp; this.vy = Math.sin(a) * sp - 2;
+                this.color = ["#f1c40f", "#2ecc71", "#e74c3c", "#3498db", "#9b59b6", "#ffffff"][Math.floor(Math.random()*6)];
+                this.size = 4 + Math.random() * 4; this.life = 1.0;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.vy += 0.15; this.life -= 0.015; }
+            draw() { ctx.save(); ctx.globalAlpha = Math.max(0, this.life); ctx.fillStyle = this.color; ctx.fillRect(this.x, this.y, this.size, this.size); ctx.restore(); }
         }
 
         function drawEnvironment() {
@@ -569,8 +599,9 @@
                 }
             }
 
+            // FAST ZONE SHRINK (75 Seconds to collapsed 0)
             let elapsed = (Date.now() - matchStartTime) / 1000;
-            zoneRadius = Math.max(0.1, 2400 * (1 - (elapsed / MATCH_DURATION)));
+            zoneRadius = Math.max(0.1, 2600 * (1 - (elapsed / MATCH_DURATION)));
             let rem = Math.max(0, MATCH_DURATION - Math.floor(elapsed));
             document.getElementById('zone-clock').innerText = `${Math.floor(rem/60).toString().padStart(2,'0')}:${(rem%60).toString().padStart(2,'0')}`;
 
@@ -613,19 +644,37 @@
             document.getElementById('alive-display').innerText = aliveCount;
             document.getElementById('hp-display').innerText = (player && player.destroyed) ? "0 / 3" : `${Math.ceil(player ? player.health : 0)} / 3`;
             document.getElementById('kill-display').innerText = kills;
-            document.getElementById('heal-display').innerText = player.destroyed ? "-" : player.health >= player.maxHealth ? "VOLL" : Math.max(0, Math.ceil(7 - (Date.now() - player.lastDamage) / 1000)) + "s";
+            document.getElementById('heal-display').innerText = (player && player.destroyed) ? "-" : player.health >= player.maxHealth ? "VOLL" : Math.max(0, Math.ceil(7 - (Date.now() - player.lastDamage) / 1000)) + "s";
 
             if (aliveCount <= 1 && !overSince) { overSince = Date.now(); winner = tanks.find(t => !t.destroyed); }
-            if (overSince && Date.now() - overSince >= 1000) {
-                ctx.restore(); 
-                ctx.fillStyle = "rgba(5, 7, 10, 0.85)"; 
-                ctx.fillRect(0,0,canvas.width,canvas.height);
-                ctx.fillStyle = (winner === player) ? "#2ecc71" : "#e74c3c"; 
-                ctx.font = "900 65px 'Segoe UI', sans-serif"; 
-                ctx.textAlign = "center";
-                ctx.fillText(winner ? (winner === player ? "VICTORY ROYALE!" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", canvas.width/2, canvas.height/2);
-                setTimeout(leaveMatch, 5000); 
-                return;
+            
+            // --- COOL VICTORY ANIMATION EFFECT ---
+            if (overSince) {
+                if (Math.random() > 0.3 && winner) {
+                    fireworks.push(new FireworkParticle(winner.x + (Math.random()-0.5)*200, winner.y + (Math.random()-0.5)*200));
+                }
+                fireworks = fireworks.filter(f => { f.update(); f.draw(); return f.life > 0; });
+                
+                if (Date.now() - overSince >= 1200) {
+                    ctx.restore(); 
+                    ctx.fillStyle = "rgba(5, 7, 10, 0.88)"; 
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    
+                    // VICTORY BANNER
+                    ctx.save();
+                    ctx.shadowBlur = 35; ctx.shadowColor = (winner === player) ? "#f1c40f" : "#e74c3c";
+                    ctx.fillStyle = (winner === player) ? "#f1c40f" : "#e74c3c"; 
+                    ctx.font = "900 70px 'Segoe UI', sans-serif"; 
+                    ctx.textAlign = "center";
+                    ctx.fillText(winner ? (winner === player ? "🏆 VICTORY ROYALE! 🏆" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", canvas.width/2, canvas.height/2 - 20);
+                    
+                    ctx.fillStyle = "#ffffff"; ctx.font = "bold 28px 'Segoe UI', sans-serif";
+                    ctx.fillText("KILLS: " + (winner ? winner.kills : 0), canvas.width/2, canvas.height/2 + 40);
+                    ctx.restore();
+
+                    setTimeout(leaveMatch, 5000); 
+                    return;
+                }
             }
 
             ctx.restore(); 
@@ -640,7 +689,7 @@
             miniCtx.fillStyle = "#0c0d10"; miniCtx.fillRect(0,0,180,180); const s = 180/WORLD_SIZE;
             miniCtx.fillStyle = "#2c3e50"; obstacles.forEach(o => miniCtx.fillRect(o.x*s, o.y*s, o.w*s, o.h*s));
             miniCtx.strokeStyle = "#00d2ff"; miniCtx.lineWidth = 2; miniCtx.beginPath(); miniCtx.arc(180/2, 180/2, Math.max(0.1, zoneRadius*s), 0, Math.PI*2); miniCtx.stroke();
-            tanks.forEach(t => { if(!t.destroyed && t === player) { miniCtx.fillStyle = t === player ? "#2ecc71" : "#e74c3c"; miniCtx.beginPath(); miniCtx.arc(t.x*s, t.y*s, 3, 0, Math.PI*2); miniCtx.fill(); } });
+            tanks.forEach(t => { if(!t.destroyed) { miniCtx.fillStyle = t === player ? "#2ecc71" : "#e74c3c"; miniCtx.beginPath(); miniCtx.arc(t.x*s, t.y*s, 3, 0, Math.PI*2); miniCtx.fill(); } });
         }
     </script>
 </body>
