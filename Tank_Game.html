@@ -56,6 +56,7 @@
         <div id="spectator-ui" class="hud hidden">SPECTATING: <span id="target-name">...</span></div>
         <div id="zone-info" class="hud hidden">ZONE: <span id="zone-clock">02:00</span></div>
         <div id="minimap-box" class="hud hidden"><canvas id="minimap" width="180" height="180"></canvas></div>
+        <button id="leave-btn" class="btn hidden" style="position:absolute; bottom:25px; right:25px; z-index:60;" onclick="leaveMatch()">Verlassen</button>
         <canvas id="gameCanvas" width="1200" height="800"></canvas>
     </div>
 
@@ -146,11 +147,21 @@
                 const t = tanks.find(t => t.isPlayer && t.name === m.name);
                 if (t) t.input = { ...m.input, fire: m.input.fire || t.input.fire };
             } else if (m.type === 'left') {
+                humans = humans.filter(n => n !== m.name);
                 tanks.find(t => t.isPlayer && t.name === m.name)?.explode();
             } else if (m.type === 'abort') {
                 alert('Der Host hat das Spiel verlassen.'); location.reload();
             }
         }
+
+        function leaveMatch() {
+            gameState = "MENU";
+            events.close();
+            setTimeout(() => location.reload(), 500);
+        }
+
+        // Ist der Punkt auf dem Bildschirm eines Spielers, der bei p steht?
+        const onScreen = (p, q) => Math.abs(p.x - q.x) < canvas.width/2 && Math.abs(p.y - q.y) < canvas.height/2;
 
         function snapshot() {
             const now = Date.now();
@@ -181,6 +192,7 @@
             document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
             document.querySelectorAll('.hud').forEach(h => h.classList.remove('hidden'));
             $('spectator-ui').classList.add('hidden');
+            $('leave-btn').classList.add('hidden');
         }
 
         function isWall(x, y, r) {
@@ -353,7 +365,7 @@
                         while(diff < -Math.PI) diff += Math.PI*2; while(diff > Math.PI) diff -= Math.PI*2;
                         this.angle += Math.max(-0.07, Math.min(0.07, diff));
                         if (!stop && Math.abs(diff) < 0.2) move = this.maxSpeed;
-                        if (sees && Math.abs(diff) < 0.35) this.shoot();
+                        if (sees && Math.abs(diff) < 0.35 && (!nearest.isPlayer || onScreen(nearest, this))) this.shoot();
                     }
                 }
                 
@@ -397,6 +409,8 @@
             constructor(x, y, angle, owner) {
                 this.x = x + Math.cos(angle)*46; this.y = y + Math.sin(angle)*46;
                 this.angle = angle; this.speed = 16; this.owner = owner; this.alive = true;
+                // Bot-Schüsse treffen nur Menschen, die den Bot beim Abfeuern gesehen haben
+                this.unseen = owner && !owner.isPlayer ? tanks.filter(t => t.isPlayer && !onScreen(t, owner)) : [];
             }
             update() {
                 this.x += Math.cos(this.angle)*this.speed; this.y += Math.sin(this.angle)*this.speed;
@@ -405,7 +419,7 @@
                     for(let i=0;i<6;i++) particles.push(new Particle(this.x,this.y,"#7f8c8d",3, 3)); 
                 }
                 tanks.forEach(t => {
-                    if (!t.destroyed && t !== this.owner && Math.hypot(this.x-t.x, this.y-t.y) < 28) {
+                    if (!t.destroyed && t !== this.owner && !this.unseen.includes(t) && Math.hypot(this.x-t.x, this.y-t.y) < 28) {
                         if (t.shield) t.shield = false; else t.health -= 1;
                         t.lastDamage = Date.now(); this.alive = false;
                         for(let i=0;i<12;i++) particles.push(new Particle(this.x,this.y,"#f1c40f",6, 4));
@@ -466,6 +480,10 @@
                 camera.y = player.y - canvas.height/2; 
             } else {
                 document.getElementById('spectator-ui').classList.remove('hidden');
+                // Der Host berechnet die Runde: er kann erst gehen, wenn keine Freunde mehr drin sind
+                $('leave-btn').classList.remove('hidden');
+                $('leave-btn').disabled = isHost && humans.length > 1;
+                $('leave-btn').innerText = $('leave-btn').disabled ? "Du bist Host" : "Verlassen";
                 if (!spectateTarget || spectateTarget.destroyed) spectateTarget = tanks.find(t => !t.destroyed);
                 if (spectateTarget) { 
                     camera.x = spectateTarget.x - canvas.width/2; 
