@@ -50,7 +50,7 @@
         <div id="stats" class="hud hidden">
             <div style="color: var(--danger)">ARMOR: <span id="hp-display"></span></div>
             <div style="color: var(--primary)">ALIVE: <span id="alive-display">10</span></div>
-            <div style="color: var(--zone)">SCHILD: <span id="shield-display"></span></div>
+            <div style="color: var(--zone)">HEILUNG: <span id="heal-display"></span></div>
             <div style="color: #f1c40f">KILLS: <span id="kill-display">0</span></div>
         </div>
         <div id="spectator-ui" class="hud hidden">SPECTATING: <span id="target-name">...</span></div>
@@ -83,6 +83,7 @@
         window.addEventListener('mousedown', () => { if(gameState === "PLAYING" && player && !player.destroyed) fire = true; });
 
         let token = null, myName = null, events = null, isHost = true, humans = [];
+        let overSince = 0, winner = null;
         let queue = Promise.resolve(), pending = false, lastSend = 0, fire = false;
         const $ = id => document.getElementById(id);
         const post = (url, data) => fetch(url, { method: 'POST', body: JSON.stringify(data) }).then(r => r.json());
@@ -166,7 +167,7 @@
         function snapshot() {
             const now = Date.now();
             return { type: 'state', elapsed: now - matchStartTime,
-                tanks: tanks.map(t => [t.x, t.y, t.angle, t.turretAngle, t.health, t.shield, t.destroyed, t.recoil, now - t.lastDamage, t.kills]),
+                tanks: tanks.map(t => [t.x, t.y, t.angle, t.turretAngle, t.health, t.destroyed, t.recoil, now - t.lastDamage, t.kills]),
                 bullets: bullets.map(b => [b.x, b.y]) };
         }
 
@@ -174,9 +175,9 @@
             matchStartTime = Date.now() - s.elapsed;
             s.tanks.forEach((d, i) => {
                 const t = tanks[i];
-                const [x, y, angle, turret, health, shield, destroyed, recoil, age, k] = d;
+                const [x, y, angle, turret, health, destroyed, recoil, age, k] = d;
                 if (destroyed && !t.destroyed) t.explode();
-                Object.assign(t, { x, y, angle, turretAngle: turret, health, shield, destroyed, recoil, lastDamage: Date.now() - age, kills: k });
+                Object.assign(t, { x, y, angle, turretAngle: turret, health, destroyed, recoil, lastDamage: Date.now() - age, kills: k });
             });
             kills = player.kills;
             bullets = s.bullets.map(([x, y]) => Object.assign(new Bullet(0, 0, 0, null), { x, y }));
@@ -188,7 +189,7 @@
         }
 
         function showBattle() {
-            gameState = "PLAYING";
+            gameState = "PLAYING"; overSince = 0;
             document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
             document.querySelectorAll('.hud').forEach(h => h.classList.remove('hidden'));
             $('spectator-ui').classList.add('hidden');
@@ -284,7 +285,7 @@
                 this.health = 3; this.maxHealth = 3;
                 this.destroyed = false; this.lastShot = 0; this.recoil = 0;
                 this.radius = 24; this.trackTimer = 0;
-                this.shield = false; this.lastDamage = Date.now();
+                this.lastDamage = Date.now();
                 this.kills = 0; this.input = {};
                 this.maxSpeed = isPlayer ? 3.6 : 2.6;
             }
@@ -292,7 +293,6 @@
             draw() {
                 if (this.destroyed) return;
                 ctx.save(); ctx.translate(this.x, this.y);
-                if (this.shield) { ctx.strokeStyle = "#00d2ff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 38, 0, Math.PI*2); ctx.stroke(); }
 
                 // Scheinwerfer
                 ctx.save(); ctx.rotate(this.angle);
@@ -338,7 +338,9 @@
 
             update() {
                 if (this.destroyed) return;
-                if (this.isPlayer && Date.now() - this.lastDamage >= 10000) this.shield = true;
+                if (this.isPlayer && this.health > 0 && this.health < this.maxHealth && Date.now() - this.lastDamage >= 7000) {
+                    this.health = Math.min(this.maxHealth, this.health + 1); this.lastDamage = Date.now();
+                }
                 let move = 0;
                 if (this.isPlayer) {
                     const k = this.input;
@@ -420,7 +422,7 @@
                 }
                 tanks.forEach(t => {
                     if (!t.destroyed && t !== this.owner && !this.unseen.includes(t) && Math.hypot(this.x-t.x, this.y-t.y) < 28) {
-                        if (t.shield) t.shield = false; else t.health -= 1;
+                        t.health -= 1;
                         t.lastDamage = Date.now(); this.alive = false;
                         for(let i=0;i<12;i++) particles.push(new Particle(this.x,this.y,"#f1c40f",6, 4));
                         if (t.health <= 0) { t.explode(); this.owner.kills++; }
@@ -536,7 +538,7 @@
             if (isHost) {
                 kills = player.kills;
                 const over = tanks.filter(t => !t.destroyed).length <= 1;
-                if (over) send({ ...snapshot(), over: true });
+                if (over && !overSince) send({ ...snapshot(), over: true });
                 else if (!pending && Date.now() - lastSend >= 33) { send(snapshot()); lastSend = Date.now(); }
             }
             aliveCount = tanks.filter(t => !t.destroyed).length;
@@ -544,10 +546,10 @@
             document.getElementById('alive-display').innerText = aliveCount;
             document.getElementById('hp-display').innerText = (player && player.destroyed) ? "0 / 3" : `${Math.ceil(player ? player.health : 0)} / 3`;
             document.getElementById('kill-display').innerText = kills;
-            document.getElementById('shield-display').innerText = player.destroyed ? "-" : player.shield ? "BEREIT" : Math.max(0, Math.ceil(10 - (Date.now() - player.lastDamage) / 1000)) + "s";
+            document.getElementById('heal-display').innerText = player.destroyed ? "-" : player.health >= player.maxHealth ? "VOLL" : Math.max(0, Math.ceil(7 - (Date.now() - player.lastDamage) / 1000)) + "s";
 
-            if (aliveCount <= 1) {
-                let winner = tanks.find(t => !t.destroyed);
+            if (aliveCount <= 1 && !overSince) { overSince = Date.now(); winner = tanks.find(t => !t.destroyed); }
+            if (overSince && Date.now() - overSince >= 1000) {
                 ctx.restore(); 
                 ctx.fillStyle = "rgba(5, 7, 10, 0.85)"; 
                 ctx.fillRect(0,0,canvas.width,canvas.height);
