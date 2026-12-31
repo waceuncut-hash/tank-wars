@@ -36,11 +36,13 @@
                 <button class="btn" onclick="auth('login')">Anmelden</button>
                 <button class="btn" onclick="auth('register')">Konto erstellen</button>
             </div>
+            <select id="mode" class="hidden" style="margin-top:25px; padding:10px; font-size:16px;"><option value="solo">Solo</option><option value="duo">Duo</option><option value="trio">Trio</option><option value="team">Team (4)</option></select>
             <button class="btn hidden" id="start-btn" style="margin-top: 30px;" onclick="startMatchmaking()">Match Finden</button>
             <div id="extras" class="hidden" style="text-align:center; margin-top:20px;">
                 <div style="color:#f1c40f; font-size:22px; font-weight:bold;">GOLD: <span id="gold">0</span></div>
                 <button class="btn" style="padding:10px 25px; margin-top:10px;" onclick="showPanel('shop')">Shop</button>
                 <button class="btn" style="padding:10px 25px; margin-top:10px;" onclick="showPanel('inventar')">Inventar</button>
+                <button class="btn" style="padding:10px 25px; margin-top:10px;" onclick="showPanel('freunde')">Freunde</button>
                 <div id="panel" class="lobby-box hidden" style="max-height:300px; overflow:auto;"></div>
             </div>
             <p id="msg" style="color: var(--danger)"></p>
@@ -114,7 +116,7 @@
             events = new EventSource('/events?token=' + token);
             events.onmessage = e => onMessage(JSON.parse(e.data));
             events.onerror = () => { if (events.readyState === 2) { sessionStorage.removeItem('tank'); location.reload(); } };
-            events.onopen = () => { $('login').classList.add('hidden'); $('start-btn').classList.remove('hidden'); $('extras').classList.remove('hidden'); $('msg').innerText = ''; };
+            events.onopen = () => { $('login').classList.add('hidden'); $('start-btn').classList.remove('hidden'); $('mode').classList.remove('hidden'); $('extras').classList.remove('hidden'); $('msg').innerText = ''; };
         }
 
         function startMatchmaking() {
@@ -122,7 +124,7 @@
             $('menu').classList.add('hidden');
             $('lobby').classList.remove('hidden');
             $('msg').innerText = '';
-            send({ type: 'join' });
+            send({ type: 'join', mode: $('mode').value });
         }
 
         let lobbyLoop = null;
@@ -131,7 +133,19 @@
                 profile = m; $('gold').innerText = m.gold;
                 if (m.got) showPull(m.got);
                 renderPanel();
+            } else if (m.type === 'social') {
+                friends = m;
+                const member = m.party && m.party.leader !== myName;
+                $('start-btn').disabled = !!member;
+                $('start-btn').innerText = member ? 'Leiter startet' : 'Match Finden';
+                renderPanel();
+            } else if (m.type === 'notice') {
+                $('msg').innerText = m.text;
+            } else if (m.type === 'refused') {
+                leaveMenu(false); $('msg').innerText = m.text;
             } else if (m.type === 'lobby') {
+                if (gameState === 'PLAYING') return;
+                leaveMenu(true);
                 let time = m.seconds;
                 clearInterval(lobbyLoop);
                 $('lobby-timer').innerText = time;
@@ -144,11 +158,12 @@
                 });
             } else if (m.type === 'start') {
                 clearInterval(lobbyLoop);
-                isHost = m.host === myName; humans = m.players; humanSkins = m.skins;
+                isHost = m.host === myName; humans = m.players; humanSkins = m.skins; match = { teams: m.teams, size: m.size, total: m.total };
                 if (isHost) initBattle();
             } else if (m.type === 'init') {
                 obstacles = m.obstacles; trackMarks = [];
-                tanks = m.tanks.map(t => Object.assign(new Tank(0, 0, t.color, t.name, t.human), { skin: t.skin }));
+                tanks = m.tanks.map(t => Object.assign(new Tank(0, 0, t.color, t.name, t.human), { skin: t.skin, team: t.team }));
+                match.size = m.size;
                 player = tanks.find(t => t.name === myName && t.isPlayer);
                 applyState(m.state);
                 showBattle();
@@ -175,6 +190,32 @@
         }
 
         let profile = { gold: 0, skins: [], equipped: null }, panel = null, humanSkins = [];
+        let friends = { friends: [], requests: [], invites: [], party: null }, match = { teams: [0], size: 1, total: 20 };
+        function leaveMenu(toLobby) {
+            $('menu').classList.toggle('hidden', toLobby);
+            $('lobby').classList.toggle('hidden', !toLobby);
+            $('start-btn').disabled = false;
+        }
+        function renderFriends(box) {
+            const line = (label, buttons) => {
+                const r = document.createElement('div'); r.className = 'player-row';
+                const text = document.createElement('span'); text.textContent = label; r.append(text);
+                buttons.forEach(([title, type, name]) => { const b = document.createElement('button'); b.textContent = title; b.onclick = () => send({ type, name }); r.append(b); });
+                box.appendChild(r);
+            };
+            const add = document.createElement('div'), input = document.createElement('input'), button = document.createElement('button');
+            input.id = 'friend-name'; input.placeholder = 'Name des Freundes'; input.maxLength = 16; input.value = typed;
+            input.oninput = () => typed = input.value;
+            button.textContent = 'Hinzufügen'; button.onclick = () => { send({ type: 'friend-add', name: input.value }); typed = input.value = ''; };
+            add.append(input, button); box.appendChild(add);
+            if (friends.party) {
+                line('Gruppe: ' + friends.party.members.map(n => n === friends.party.leader ? n + ' ★' : n).join(', '), [['Verlassen', 'party-leave']]);
+            }
+            friends.invites.forEach(n => line(n + ' lädt dich ein', [['Beitreten', 'party-join', n]]));
+            friends.requests.forEach(n => line(n + ' will dein Freund sein', [['Annehmen', 'friend-accept', n], ['Ablehnen', 'friend-remove', n]]));
+            friends.friends.forEach(f => line((f.online ? '🟢 ' : '⚪ ') + f.name, [...(f.online ? [['Einladen', 'invite', f.name]] : []), ['Entfernen', 'friend-remove', f.name]]));
+        }
+        let typed = '';
         function showPanel(name) {
             panel = panel === name ? null : name;
             renderPanel();
@@ -194,7 +235,7 @@
                 const pos = done ? STEPS : STEPS * (1 - Math.pow(1 - s / SPIN, 3));
                 c.clearRect(0, 0, 600, 500); c.save(); c.translate(300, 240); c.textAlign = 'center';
                 if (done) {
-                    const t = s - SPIN, col = SKINS[got].color;
+                    const t = s - SPIN, col = RARITY[SKINS[got].rarity].color;
                     c.save(); c.rotate(t / 2); c.globalAlpha = 0.25; c.fillStyle = col;
                     for (let i = 0; i < 12; i++) { c.rotate(Math.PI/6); c.beginPath(); c.moveTo(0, 0); c.lineTo(280, -30); c.lineTo(280, 30); c.fill(); }
                     c.restore();
@@ -205,7 +246,8 @@
                     c.globalAlpha = 1;
                     const z = 3 + Math.sin(Math.min(1, t * 2) * Math.PI) * 1.5;
                     c.save(); c.scale(z, z); c.rotate(t); drawBody(c, got); drawTurret(c, got, 0); c.restore();
-                    c.fillStyle = '#f1c40f'; c.font = "900 50px 'Segoe UI', sans-serif"; c.fillText(SKINS[got].name.toUpperCase() + '!', 0, 170);
+                    c.fillStyle = col; c.font = "900 50px 'Segoe UI', sans-serif"; c.fillText(SKINS[got].name.toUpperCase() + '!', 0, 170);
+                    c.font = "bold 22px 'Segoe UI', sans-serif"; c.fillText(SKINS[got].rarity + (profile.skins.filter(x => x === got).length > 1 ? ' (doppelt)' : ''), 0, -180);
                     c.fillStyle = '#aaa'; c.font = "18px 'Segoe UI', sans-serif"; c.fillText('Klicken zum Schließen', 0, 220);
                 } else {
                     for (let k = -2; k <= 2; k++) { // Walze
@@ -225,9 +267,12 @@
             box.classList.toggle('hidden', !panel);
             box.innerHTML = '';
             if (!panel) return;
+            if (panel === 'freunde') return renderFriends(box);
+            const count = k => profile.skins.filter(x => x === k).length;
             const row = (label, button, action, skin) => {
                 const r = document.createElement('div'); r.className = 'player-row'; r.style.alignItems = 'center';
                 const text = document.createElement('span'); text.textContent = label;
+                if (skin) text.style.color = RARITY[SKINS[skin].rarity].color;
                 if (skin) {
                     const pic = document.createElement('canvas'); pic.width = pic.height = 90; pic.style.cssText = 'width:45px;height:45px;vertical-align:middle;margin-right:8px;';
                     const c = pic.getContext('2d'); c.translate(40, 45); drawBody(c, skin); drawTurret(c, skin, 0); text.prepend(pic);
@@ -235,12 +280,11 @@
                 const b = document.createElement('button'); b.textContent = button; b.disabled = !action; b.onclick = action;
                 r.append(text, b); box.appendChild(r);
             };
-            const all = profile.skins.length === Object.keys(SKINS).length;
             if (panel === 'shop') {
-                row('Zufälliger Skin (25 Gold)', all ? 'Alle gezogen' : 'Ziehen', !all && profile.gold >= 25 ? () => send({ type: 'buy' }) : null);
-                Object.keys(SKINS).forEach(k => row(SKINS[k].name, profile.skins.includes(k) ? 'Besitzt du' : '?', null, k));
+                row('Zufälliger Skin (25 Gold)', 'Ziehen', profile.gold >= 25 ? () => send({ type: 'buy' }) : null);
+                Object.keys(SKINS).forEach(k => row(SKINS[k].name + ' – ' + SKINS[k].rarity + ' (' + RARITY[SKINS[k].rarity].chance + ' %)', count(k) ? count(k) + 'x' : '?', null, k));
             } else {
-                [null, ...profile.skins].forEach(k => row(k ? SKINS[k].name : 'Standard', profile.equipped === k ? 'Ausgerüstet' : 'Ausrüsten', profile.equipped === k ? null : () => send({ type: 'equip', skin: k }), k));
+                [null, ...new Set(profile.skins)].forEach(k => row(k ? SKINS[k].name + ' – ' + SKINS[k].rarity + ' (' + count(k) + 'x)' : 'Standard', profile.equipped === k ? 'Ausgerüstet' : 'Ausrüsten', profile.equipped === k ? null : () => send({ type: 'equip', skin: k }), k));
             }
         }
 
@@ -324,7 +368,7 @@
             return path;
         }
 
-        function getSafeSpawn() {
+        function getSafeSpawn(mate) {
             let x, y, safe = false, attempts = 0;
             while (!safe && attempts < 500) {
                 x = 100 + Math.random() * (WORLD_SIZE - 200);
@@ -332,6 +376,13 @@
                 // Abstand zu anderen Panzern, zu Spielern besonders groß
                 if (!isWall(x, y, 50) && tanks.every(t => Math.hypot(t.x - x, t.y - y) > (t.isPlayer ? 700 : 120) * Math.max(0.15, 1 - attempts / 400))) safe = true;
                 attempts++;
+            }
+            if (mate) { // Teamkollegen starten nebeneinander
+                for (let i = 0; i < 100; i++) {
+                    const a = Math.random() * Math.PI * 2, d = 90 + Math.random() * 120;
+                    const nx = mate.x + Math.cos(a) * d, ny = mate.y + Math.sin(a) * d;
+                    if (!isWall(nx, ny, 30) && clearLine(mate.x, mate.y, nx, ny, 24) && tanks.every(t => Math.hypot(t.x - nx, t.y - ny) > 70)) return { x: nx, y: ny };
+                }
             }
             return { x, y };
         }
@@ -342,15 +393,20 @@
             generateMap();
 
             tanks = [];
-            for (let i = 0; i < 20; i++) {
+            const teamOf = [...match.teams];
+            const teamCount = match.total / match.size;
+            for (let team = 0; team < teamCount; team++) // freie Plätze mit Bots auffüllen
+                for (let n = teamOf.filter(x => x === team).length; n < match.size; n++) teamOf.push(team);
+            for (let i = 0; i < match.total; i++) {
                 const human = i < humans.length, b = i - humans.length;
-                const spawn = getSafeSpawn();
-                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[(19 - i) % tankColors.length]) : tankColors[b % tankColors.length], human ? humans[i] : botNames[b], human));
+                const spawn = getSafeSpawn(tanks.find(t => t.team === teamOf[i]));
+                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[(19 - i) % tankColors.length]) : tankColors[b % tankColors.length], human ? humans[i] : botNames[b % botNames.length], human));
+                tanks[i].team = teamOf[i];
             }
             player = tanks[0];
             humanSkins.forEach((k, i) => tanks[i].skin = k);
 
-            send({ type: 'init', obstacles, tanks: tanks.map(t => ({ color: t.color, name: t.name, human: t.isPlayer, skin: t.skin })), state: snapshot() });
+            send({ type: 'init', obstacles, tanks: tanks.map(t => ({ color: t.color, name: t.name, human: t.isPlayer, skin: t.skin, team: t.team })), size: match.size, state: snapshot() });
             showBattle();
             requestAnimationFrame(gameLoop);
         }
@@ -368,13 +424,14 @@
         }
 
         const SKINS = {
-            mammut: { name: "Mammut", color: "#8d6e4b" },
-            falke: { name: "Falke", color: "#2e86de" },
-            ufo: { name: "UFO", color: "#95a5a6" },
-            spinne: { name: "Spinne", color: "#6c3483" },
-            igel: { name: "Igel", color: "#27806b" },
-            blitz: { name: "Blitz", color: "#d4ac0d" }
+            mammut: { name: "Mammut", color: "#8d6e4b", rarity: "Gewöhnlich" },
+            falke: { name: "Falke", color: "#2e86de", rarity: "Gewöhnlich" },
+            ufo: { name: "UFO", color: "#95a5a6", rarity: "Episch" },
+            spinne: { name: "Spinne", color: "#6c3483", rarity: "Selten" },
+            igel: { name: "Igel", color: "#27806b", rarity: "Selten" },
+            blitz: { name: "Blitz", color: "#d4ac0d", rarity: "Legendär" }
         };
+        const RARITY = { "Gewöhnlich": { color: "#bdc3c7", chance: 30 }, "Selten": { color: "#3498db", chance: 15 }, "Episch": { color: "#a55eea", chance: 7 }, "Legendär": { color: "#f39c12", chance: 3 } };
         function shape(c, color, points) {
             c.fillStyle = color; c.strokeStyle = "#0d0d0f"; c.lineWidth = 2; c.beginPath();
             points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
@@ -487,7 +544,7 @@
                 ctx.restore();
 
                 // Overhead HP Bar
-                ctx.save(); ctx.translate(this.x, this.y - 45); ctx.fillStyle = "white"; ctx.font = "bold 13px 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "black"; ctx.shadowBlur = 4; ctx.fillText(this.name, 0, -8);
+                ctx.save(); ctx.translate(this.x, this.y - 45); ctx.fillStyle = player && this !== player && this.team === player.team ? "#2ecc71" : "white"; ctx.font = "bold 13px 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "black"; ctx.shadowBlur = 4; ctx.fillText(this.name, 0, -8);
                 ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(-20, -4, 40, 6);
                 let hpPercent = Math.max(0, this.health / this.maxHealth);
                 ctx.fillStyle = hpPercent > 0.5 ? "#2ecc71" : hpPercent > 0.25 ? "#f1c40f" : "#e74c3c";
@@ -511,7 +568,7 @@
                     if (Number.isFinite(k.aim)) this.turretAngle = k.aim;
                     if (k.fire) { this.shoot(); k.fire = false; }
                 } else {
-                    let nearest = tanks.filter(t => t !== this && !t.destroyed).sort((a,b) => Math.hypot(this.x-a.x, this.y-a.y) - Math.hypot(this.x-b.x, this.y-b.y))[0];
+                    let nearest = tanks.filter(t => t.team !== this.team && !t.destroyed).sort((a,b) => Math.hypot(this.x-a.x, this.y-a.y) - Math.hypot(this.x-b.x, this.y-b.y))[0];
                     if(nearest) {
                         const sees = clearLine(this.x, this.y, nearest.x, nearest.y, 4);
                         const stop = sees && Math.hypot(nearest.x-this.x, nearest.y-this.y) <= 200;
@@ -581,7 +638,7 @@
                     for(let i=0;i<6;i++) particles.push(new Particle(this.x,this.y,"#7f8c8d",3, 3)); 
                 }
                 tanks.forEach(t => {
-                    if (!t.destroyed && t !== this.owner && !this.unseen.includes(t) && Math.hypot(this.x-t.x, this.y-t.y) < 28) {
+                    if (!t.destroyed && t !== this.owner && t.team !== this.owner.team && !this.unseen.includes(t) && Math.hypot(this.x-t.x, this.y-t.y) < 28) {
                         t.health -= 1;
                         t.lastDamage = Date.now(); this.alive = false;
                         for(let i=0;i<12;i++) particles.push(new Particle(this.x,this.y,"#f1c40f",6, 4));
@@ -643,7 +700,7 @@
             } else {
                 document.getElementById('spectator-ui').classList.remove('hidden');
                 $('leave-btn').classList.remove('hidden');
-                if (!spectateTarget || spectateTarget.destroyed) spectateTarget = tanks.find(t => !t.destroyed);
+                if (!spectateTarget || spectateTarget.destroyed) spectateTarget = tanks.find(t => !t.destroyed && player && t.team === player.team) || tanks.find(t => !t.destroyed);
                 if (spectateTarget) { 
                     camera.x = spectateTarget.x - canvas.width/2; 
                     camera.y = spectateTarget.y - canvas.height/2; 
@@ -694,8 +751,8 @@
 
             if (isHost) {
                 kills = player.kills;
-                const over = tanks.filter(t => !t.destroyed).length <= 1;
-                if (over && !overSince) send({ ...snapshot(), over: true });
+                const alive = tanks.filter(t => !t.destroyed), over = new Set(alive.map(t => t.team)).size <= 1;
+                if (over && !overSince) send({ ...snapshot(), over: true, winnerTeam: alive[0]?.team });
                 else if (!pending && Date.now() - lastSend >= 33) { send(snapshot()); lastSend = Date.now(); }
             }
             aliveCount = tanks.filter(t => !t.destroyed).length;
@@ -705,7 +762,8 @@
             document.getElementById('kill-display').innerText = kills;
             document.getElementById('heal-display').innerText = player.destroyed ? "-" : player.health >= player.maxHealth ? "VOLL" : Math.max(0, Math.ceil(7 - (Date.now() - player.lastDamage) / 1000)) + "s";
 
-            if (aliveCount <= 1 && !overSince) { overSince = Date.now(); winner = tanks.find(t => !t.destroyed); }
+            const teamsLeft = new Set(tanks.filter(t => !t.destroyed).map(t => t.team)).size;
+            if (teamsLeft <= 1 && !overSince) { overSince = Date.now(); winner = tanks.find(t => !t.destroyed); }
             if (overSince && Date.now() - overSince >= 1000) {
                 ctx.restore();
                 drawVictory((Date.now() - overSince - 1000) / 1000);
@@ -723,7 +781,7 @@
         if (saved) loggedIn(JSON.parse(saved));
 
         function drawVictory(s) {
-            const w = canvas.width, h = canvas.height, won = winner && winner === player;
+            const w = canvas.width, h = canvas.height, won = winner && player && winner.team === player.team;
             ctx.save();
             ctx.fillStyle = "rgba(5, 7, 10, " + Math.min(0.85, s) + ")"; ctx.fillRect(0, 0, w, h);
             ctx.translate(w/2, h/2);
@@ -743,7 +801,7 @@
             const zoom = Math.min(1, s * 2.5) + Math.sin(Math.min(1, s * 1.5) * Math.PI) * 0.35;
             ctx.save(); ctx.translate(0, -90); ctx.scale(zoom, zoom); ctx.textAlign = "center";
             ctx.font = "900 70px 'Segoe UI', sans-serif"; ctx.fillStyle = won ? "#f1c40f" : "#e74c3c"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 30;
-            ctx.fillText(winner ? (won ? "VICTORY ROYALE!" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", 0, 0);
+            ctx.fillText(winner ? (won ? "VICTORY ROYALE!" : (match.size > 1 ? "TEAM " : "") + winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", 0, 0);
             ctx.restore(); ctx.restore();
             if (won) { // Konfetti
                 for (let i = 0; i < 5 && confetti.length < 250; i++) confetti.push({ x: Math.random() * w, y: -10, v: 2 + Math.random() * 4, a: Math.random() * 6, color: "hsl(" + Math.random() * 360 + ",90%,60%)" });
@@ -759,7 +817,7 @@
             miniCtx.fillStyle = "#0c0d10"; miniCtx.fillRect(0,0,180,180); const s = 180/WORLD_SIZE;
             miniCtx.fillStyle = "#2c3e50"; obstacles.forEach(o => miniCtx.fillRect(o.x*s, o.y*s, o.w*s, o.h*s));
             miniCtx.strokeStyle = "#00d2ff"; miniCtx.lineWidth = 2; miniCtx.beginPath(); miniCtx.arc(180/2, 180/2, Math.max(0.1, zoneRadius*s), 0, Math.PI*2); miniCtx.stroke();
-            tanks.forEach(t => { if(!t.destroyed && t === player) { miniCtx.fillStyle = t === player ? "#2ecc71" : "#e74c3c"; miniCtx.beginPath(); miniCtx.arc(t.x*s, t.y*s, 3, 0, Math.PI*2); miniCtx.fill(); } });
+            tanks.forEach(t => { if(!t.destroyed && player && t.team === player.team) { miniCtx.fillStyle = t === player ? "#2ecc71" : "#e74c3c"; miniCtx.beginPath(); miniCtx.arc(t.x*s, t.y*s, 3, 0, Math.PI*2); miniCtx.fill(); } });
         }
     </script>
 </body>
