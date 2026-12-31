@@ -55,7 +55,7 @@
         </div>
         <div id="stats" class="hud hidden">
             <div style="color: var(--danger)">ARMOR: <span id="hp-display"></span></div>
-            <div style="color: var(--primary)">ALIVE: <span id="alive-display">10</span></div>
+            <div style="color: var(--primary)">ALIVE: <span id="alive-display">20</span></div>
             <div style="color: var(--zone)">HEILUNG: <span id="heal-display"></span></div>
             <div style="color: #f1c40f">KILLS: <span id="kill-display">0</span></div>
         </div>
@@ -72,12 +72,12 @@
         const miniCtx = document.getElementById('minimap').getContext('2d');
 
         const WORLD_SIZE = 3200;
-        const MATCH_DURATION = 120; // 2 Minuten Zone
+        const MATCH_DURATION = 60; // 1 Minute Zone
         let gameState = "MENU", matchStartTime = 0, kills = 0, keys = {}, bullets = [], tanks = [], obstacles = [], particles = [], trackMarks = [];
         let player, camera = { x: 0, y: 0 }, mouse = { x: 0, y: 0 }, zoneRadius = 2400;
         let spectateTarget = null;
 
-        const botNames = ["Viper", "Phantom", "Iron_Vanguard", "Apex_Predator", "Ghost_Recon", "Steel_Titan", "War_Machine", "Shadow_Wolf", "Havoc"];
+        const botNames = ["Viper", "Phantom", "Iron_Vanguard", "Apex_Predator", "Ghost_Recon", "Steel_Titan", "War_Machine", "Shadow_Wolf", "Havoc", "Blaze", "Cobra", "Titan", "Rex", "Nova", "Bullet", "Storm", "Falcon", "Grizzly", "Zero"];
         const tankColors = ["#e74c3c", "#3498db", "#9b59b6", "#e67e22", "#1abc9c", "#d35400", "#c0392b", "#16a085", "#7f8c8d"];
 
         window.addEventListener('keydown', e => keys[e.code] = true);
@@ -89,7 +89,7 @@
         window.addEventListener('mousedown', () => { if(gameState === "PLAYING" && player && !player.destroyed) fire = true; });
 
         let token = null, myName = null, events = null, isHost = true, humans = [];
-        let overSince = 0, winner = null;
+        let overSince = 0, winner = null, endTimer = null, confetti = [];
         let queue = Promise.resolve(), pending = false, lastSend = 0, fire = false;
         const $ = id => document.getElementById(id);
         const post = (url, data) => fetch(url, { method: 'POST', body: JSON.stringify(data) }).then(r => r.json());
@@ -187,7 +187,10 @@
             const row = (label, button, action, skin) => {
                 const r = document.createElement('div'); r.className = 'player-row'; r.style.alignItems = 'center';
                 const text = document.createElement('span'); text.textContent = label;
-                if (skin) { const dot = document.createElement('span'); dot.className = 'swatch'; dot.dataset.skin = skin; dot.style.cssText = 'display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:8px;vertical-align:middle;'; dot.style.background = skinColor(skin); text.prepend(dot); }
+                if (skin) {
+                    const pic = document.createElement('canvas'); pic.width = pic.height = 90; pic.style.cssText = 'width:45px;height:45px;vertical-align:middle;margin-right:8px;';
+                    const c = pic.getContext('2d'); c.translate(40, 45); drawBody(c, skin); drawTurret(c, skin, 0); text.prepend(pic);
+                }
                 const b = document.createElement('button'); b.textContent = button; b.disabled = !action; b.onclick = action;
                 r.append(text, b); box.appendChild(r);
             };
@@ -199,9 +202,9 @@
                 [null, ...profile.skins].forEach(k => row(k ? SKINS[k].name : 'Standard', profile.equipped === k ? 'Ausgerüstet' : 'Ausrüsten', profile.equipped === k ? null : () => send({ type: 'equip', skin: k }), k));
             }
         }
-        setInterval(() => document.querySelectorAll('.swatch').forEach(d => d.style.background = skinColor(d.dataset.skin)), 100);
 
         function leaveMatch() {
+            clearTimeout(endTimer); endTimer = null;
             gameState = "MENU"; player = null; spectateTarget = null; particles = []; fire = false; keys = {};
             send({ type: 'leave' });
             document.querySelectorAll('.hud').forEach(h => h.classList.add('hidden'));
@@ -239,7 +242,7 @@
         }
 
         function showBattle() {
-            gameState = "PLAYING"; overSince = 0;
+            gameState = "PLAYING"; overSince = 0; confetti = [];
             document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
             document.querySelectorAll('.hud').forEach(h => h.classList.remove('hidden'));
             $('spectator-ui').classList.add('hidden');
@@ -286,7 +289,7 @@
                 x = 100 + Math.random() * (WORLD_SIZE - 200);
                 y = 100 + Math.random() * (WORLD_SIZE - 200);
                 // Abstand zu anderen Panzern, zu Spielern besonders groß
-                if (!isWall(x, y, 50) && tanks.every(t => Math.hypot(t.x - x, t.y - y) > (t.isPlayer ? 700 : 120))) safe = true;
+                if (!isWall(x, y, 50) && tanks.every(t => Math.hypot(t.x - x, t.y - y) > (t.isPlayer ? 700 : 120) * Math.max(0.15, 1 - attempts / 400))) safe = true;
                 attempts++;
             }
             return { x, y };
@@ -298,10 +301,10 @@
             generateMap();
 
             tanks = [];
-            for (let i = 0; i < 10; i++) {
+            for (let i = 0; i < 20; i++) {
                 const human = i < humans.length, b = i - humans.length;
                 const spawn = getSafeSpawn();
-                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[9 - i]) : tankColors[b], human ? humans[i] : botNames[b], human));
+                tanks.push(new Tank(spawn.x, spawn.y, human ? (i === 0 ? "#2ecc71" : tankColors[(19 - i) % tankColors.length]) : tankColors[b % tankColors.length], human ? humans[i] : botNames[b], human));
             }
             player = tanks[0];
             humanSkins.forEach((k, i) => tanks[i].skin = k);
@@ -323,21 +326,61 @@
             }
         }
 
-        // [Startfarbton, Farbbereich, Tempo, Helligkeit]
         const SKINS = {
-            regenbogen: { name: "Regenbogen", c: [0, 360, 0.12, 55] },
-            feuer: { name: "Feuer", c: [0, 50, 0.005, 52] },
-            eis: { name: "Eis", c: [180, 45, 0.003, 70] },
-            gift: { name: "Gift", c: [75, 70, 0.005, 48] },
-            galaxie: { name: "Galaxie", c: [230, 90, 0.003, 50] },
-            gold: { name: "Gold", c: [38, 18, 0.006, 55] }
+            mammut: { name: "Mammut", color: "#8d6e4b" },
+            falke: { name: "Falke", color: "#2e86de" },
+            ufo: { name: "UFO", color: "#95a5a6" },
+            spinne: { name: "Spinne", color: "#6c3483" },
+            igel: { name: "Igel", color: "#27806b" },
+            blitz: { name: "Blitz", color: "#d4ac0d" }
         };
-        function skinColor(id) {
-            const [start, range, speed, light] = SKINS[id].c, t = Date.now() * speed;
-            const hue = start + (range === 360 ? t % 360 : (Math.sin(t) + 1) / 2 * range);
-            const l = light / 100, a = 0.85 * Math.min(l, 1 - l);
-            const f = n => { const k = (n + hue / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
-            return "#" + f(0) + f(8) + f(4);
+        function shape(c, color, points) {
+            c.fillStyle = color; c.strokeStyle = "#0d0d0f"; c.lineWidth = 2; c.beginPath();
+            points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+            c.closePath(); c.fill(); c.stroke();
+        }
+        function circle(c, color, x, y, r) {
+            c.fillStyle = color; c.strokeStyle = "#0d0d0f"; c.lineWidth = 2;
+            c.beginPath(); c.arc(x, y, r, 0, Math.PI*2); c.fill(); c.stroke();
+        }
+        const box = (c, color, x, y, w, h) => shape(c, color, [[x, y], [x+w, y], [x+w, y+h], [x, y+h]]);
+
+        function drawBody(c, id) {
+            const col = SKINS[id].color;
+            if (id === "mammut") {
+                box(c, "#18181a", -32, -30, 64, 15); box(c, "#18181a", -32, 15, 64, 15);
+                box(c, col, -28, -20, 56, 40); box(c, "#5d4630", 18, -20, 12, 40);
+                shape(c, "#eee8d5", [[30, -18], [46, -24], [30, -10]]); shape(c, "#eee8d5", [[30, 18], [46, 24], [30, 10]]);
+            } else if (id === "falke") {
+                shape(c, col, [[36, 0], [-8, -14], [-30, -30], [-22, 0], [-30, 30], [-8, 14]]);
+                shape(c, "#dfe6e9", [[20, 0], [-10, -7], [-10, 7]]);
+            } else if (id === "ufo") {
+                circle(c, col, 0, 0, 28); circle(c, "#566573", 0, 0, 21);
+                for (let i = 0; i < 8; i++) { const a = i*Math.PI/4 + Date.now()/300; circle(c, i % 2 ? "#00d2ff" : "#f1c40f", Math.cos(a)*25, Math.sin(a)*25, 3); }
+            } else if (id === "spinne") {
+                c.strokeStyle = col; c.lineWidth = 6;
+                [-22, -8, 8, 22].forEach((x, i) => [-1, 1].forEach(side => {
+                    const step = Math.sin(Date.now()/120 + i*2) * 4;
+                    c.beginPath(); c.moveTo(x/3, 0); c.lineTo(x, side*22); c.lineTo(x*1.4 + step, side*34); c.stroke();
+                }));
+                circle(c, col, -8, 0, 20); circle(c, col, 16, 0, 12);
+            } else if (id === "igel") {
+                for (let i = 0; i < 14; i++) { const a = i*Math.PI/7; shape(c, "#dfe6e9", [[Math.cos(a-0.18)*22, Math.sin(a-0.18)*22], [Math.cos(a)*36, Math.sin(a)*36], [Math.cos(a+0.18)*22, Math.sin(a+0.18)*22]]); }
+                circle(c, col, 0, 0, 25);
+            } else {
+                box(c, "#18181a", -34, -21, 68, 9); box(c, "#18181a", -34, 12, 68, 9);
+                shape(c, col, [[-34, -14], [20, -14], [34, -5], [34, 5], [20, 14], [-34, 14]]);
+                shape(c, "#111111", [[-22, -10], [-6, -2], [-14, 0], [2, 10], [-16, 4], [-9, 2]]);
+            }
+        }
+        function drawTurret(c, id, recoil) {
+            const col = SKINS[id].color, r = -recoil;
+            if (id === "mammut") { box(c, "#222222", 8+r, -12, 40, 8); box(c, "#222222", 8+r, 4, 40, 8); box(c, col, -18, -17, 32, 34); }
+            else if (id === "falke") { box(c, "#222222", 6+r, -3, 44, 6); shape(c, col, [[16, 0], [-14, -14], [-8, 0], [-14, 14]]); }
+            else if (id === "ufo") { box(c, "#00d2ff", 8+r, -4, 34, 8); circle(c, "#7fe9ff", 0, 0, 13); }
+            else if (id === "spinne") { box(c, "#222222", 8+r, -4, 32, 8); circle(c, "#e74c3c", 6, -6, 4); circle(c, "#e74c3c", 6, 6, 4); circle(c, col, -4, 0, 10); }
+            else if (id === "igel") { box(c, "#222222", 6+r, -7, 34, 14); circle(c, col, 0, 0, 15); circle(c, "#dfe6e9", 0, 0, 5); }
+            else { box(c, "#222222", 6+r, -8, 48, 4); box(c, "#222222", 6+r, 4, 48, 4); for (let x = 20; x < 50; x += 10) box(c, "#00d2ff", x+r, -4, 3, 8); circle(c, col, 0, 0, 14); }
         }
 
         function shadeColor(color, percent) {
@@ -361,7 +404,7 @@
 
             draw() {
                 if (this.destroyed) return;
-                const color = this.skin ? skinColor(this.skin) : this.color;
+                const color = this.color;
                 ctx.save(); ctx.translate(this.x, this.y);
 
                 // Scheinwerfer
@@ -373,6 +416,10 @@
                 // Schatten
                 ctx.save(); ctx.translate(5, 8); ctx.rotate(this.angle); ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(-28, -22, 56, 44); ctx.restore();
 
+                if (this.skin) {
+                    ctx.save(); ctx.rotate(this.angle); drawBody(ctx, this.skin); ctx.restore();
+                    ctx.save(); ctx.rotate(this.isPlayer ? this.turretAngle : this.angle); drawTurret(ctx, this.skin, this.recoil); ctx.restore();
+                } else {
                 // Ketten & Chassis
                 ctx.save(); ctx.rotate(this.angle);
                 ctx.fillStyle = "#18181a"; ctx.fillRect(-28, -24, 56, 11); ctx.fillRect(-28, 13, 56, 11);
@@ -394,7 +441,9 @@
                 let turretGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, 20); turretGrad.addColorStop(0, shadeColor(color, 35)); turretGrad.addColorStop(0.7, color); turretGrad.addColorStop(1, shadeColor(color, -50));
                 ctx.fillStyle = turretGrad; ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.stroke();
                 ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.beginPath(); ctx.arc(-5, 3, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-                ctx.restore(); ctx.restore();
+                ctx.restore();
+                }
+                ctx.restore();
 
                 // Overhead HP Bar
                 ctx.save(); ctx.translate(this.x, this.y - 45); ctx.fillStyle = "white"; ctx.font = "bold 13px 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.shadowColor = "black"; ctx.shadowBlur = 4; ctx.fillText(this.name, 0, -8);
@@ -617,14 +666,10 @@
 
             if (aliveCount <= 1 && !overSince) { overSince = Date.now(); winner = tanks.find(t => !t.destroyed); }
             if (overSince && Date.now() - overSince >= 1000) {
-                ctx.restore(); 
-                ctx.fillStyle = "rgba(5, 7, 10, 0.85)"; 
-                ctx.fillRect(0,0,canvas.width,canvas.height);
-                ctx.fillStyle = (winner === player) ? "#2ecc71" : "#e74c3c"; 
-                ctx.font = "900 65px 'Segoe UI', sans-serif"; 
-                ctx.textAlign = "center";
-                ctx.fillText(winner ? (winner === player ? "VICTORY ROYALE!" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", canvas.width/2, canvas.height/2);
-                setTimeout(leaveMatch, 5000); 
+                ctx.restore();
+                drawVictory((Date.now() - overSince - 1000) / 1000);
+                if (!endTimer) endTimer = setTimeout(leaveMatch, 5000);
+                requestAnimationFrame(gameLoop);
                 return;
             }
 
@@ -635,6 +680,39 @@
 
         const saved = sessionStorage.getItem('tank');
         if (saved) loggedIn(JSON.parse(saved));
+
+        function drawVictory(s) {
+            const w = canvas.width, h = canvas.height, won = winner && winner === player;
+            ctx.save();
+            ctx.fillStyle = "rgba(5, 7, 10, " + Math.min(0.85, s) + ")"; ctx.fillRect(0, 0, w, h);
+            ctx.translate(w/2, h/2);
+            if (won) { // drehende Strahlen
+                ctx.save(); ctx.rotate(s / 2); ctx.fillStyle = "rgba(241, 196, 15, 0.12)";
+                for (let i = 0; i < 12; i++) { ctx.rotate(Math.PI/6); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, -70); ctx.lineTo(w, 70); ctx.fill(); }
+                ctx.restore();
+            }
+            // Siegerpanzer dreht sich
+            if (winner) {
+                ctx.save(); ctx.translate(0, 110); ctx.scale(2.5, 2.5); ctx.rotate(s * 1.5);
+                if (winner.skin) { drawBody(ctx, winner.skin); drawTurret(ctx, winner.skin, 0); }
+                else { box(ctx, "#18181a", -28, -24, 56, 48); box(ctx, winner.color, -24, -18, 48, 36); box(ctx, "#222222", 8, -5, 38, 10); circle(ctx, winner.color, 0, 0, 20); }
+                ctx.restore();
+            }
+            // Titel springt ins Bild
+            const zoom = Math.min(1, s * 2.5) + Math.sin(Math.min(1, s * 1.5) * Math.PI) * 0.35;
+            ctx.save(); ctx.translate(0, -90); ctx.scale(zoom, zoom); ctx.textAlign = "center";
+            ctx.font = "900 70px 'Segoe UI', sans-serif"; ctx.fillStyle = won ? "#f1c40f" : "#e74c3c"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 30;
+            ctx.fillText(winner ? (won ? "VICTORY ROYALE!" : winner.name.toUpperCase() + " GEWINNT!") : "NIEMAND ÜBERLEBT!", 0, 0);
+            ctx.restore(); ctx.restore();
+            if (won) { // Konfetti
+                for (let i = 0; i < 5 && confetti.length < 250; i++) confetti.push({ x: Math.random() * w, y: -10, v: 2 + Math.random() * 4, a: Math.random() * 6, color: "hsl(" + Math.random() * 360 + ",90%,60%)" });
+                confetti.forEach(p => {
+                    p.y += p.v; p.a += 0.15; p.x += Math.sin(p.a);
+                    ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 10 * Math.abs(Math.cos(p.a)) + 2, 6);
+                });
+                confetti = confetti.filter(p => p.y < h);
+            }
+        }
 
         function drawMinimap() {
             miniCtx.fillStyle = "#0c0d10"; miniCtx.fillRect(0,0,180,180); const s = 180/WORLD_SIZE;

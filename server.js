@@ -12,7 +12,7 @@ const sessions = new Map(), streams = new Map(); // token -> name, name -> SSE-A
 let lobby = null;
 const matches = new Map(); // name -> Match
 
-const SKINS = ['regenbogen', 'feuer', 'eis', 'gift', 'galaxie', 'gold'], PRICE = 25;
+const SKINS = ['mammut', 'falke', 'ufo', 'spinne', 'igel', 'blitz'], PRICE = 25;
 const userOf = name => users.get(name.toLowerCase());
 function save() {
     fs.writeFileSync(DB + '.tmp', JSON.stringify(Object.fromEntries(users)));
@@ -20,7 +20,7 @@ function save() {
 }
 function sendProfile(name, got) {
     const u = userOf(name);
-    send(name, { type: 'profile', gold: u.gold || 0, skins: u.skins || [], equipped: u.equipped || null, got });
+    send(name, { type: 'profile', gold: u.gold || 0, skins: (u.skins || []).filter(k => SKINS.includes(k)), equipped: SKINS.includes(u.equipped) ? u.equipped : null, got });
 }
 function addGold(name, amount) {
     const u = userOf(name);
@@ -74,14 +74,14 @@ function updateLobby() {
 function startMatch() {
     const match = { players: lobby.players, roster: [...lobby.players], paid: lobby.players.map(() => 0), host: lobby.players[0], over: false };
     clearTimeout(lobby.timer); lobby = null;
-    match.players.forEach(n => { matches.set(n, match); send(n, { type: 'start', host: match.host, players: match.players, skins: match.roster.map(p => userOf(p).equipped || null) }); });
+    match.players.forEach(n => { matches.set(n, match); send(n, { type: 'start', host: match.host, players: match.players, skins: match.roster.map(p => SKINS.includes(userOf(p).equipped) ? userOf(p).equipped : null) }); });
 }
 function join(name) {
     if (matches.has(name) || lobby?.players.includes(name)) return;
     if (!lobby) lobby = { players: [], end: Date.now() + WAIT * 1000, timer: setTimeout(startMatch, WAIT * 1000) };
     lobby.players.push(name);
     updateLobby();
-    if (lobby.players.length === 10) startMatch();
+    if (lobby.players.length === 20) startMatch();
 }
 function leave(name) {
     if (lobby?.players.includes(name)) {
