@@ -2,10 +2,42 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const PORT = process.env.PORT || 3000, WAIT = Number(process.env.LOBBY_SECONDS || 30);
 const DB = path.join(__dirname, 'users.json');
-let saved = {};
-try { saved = JSON.parse(fs.readFileSync(DB)); }
-catch (e) { if (fs.existsSync(DB)) { console.error('users.json ist beschädigt, sichere Kopie als users.json.kaputt'); fs.renameSync(DB, DB + '.kaputt'); } }
-const users = new Map(Object.entries(saved));
+// Dauerhafter Speicher: Upstash Redis, wenn beide Variablen gesetzt sind, sonst users.json
+const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL, REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
+const users = new Map();
+async function redis(command) {
+    const r = await fetch(REDIS_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + REDIS_TOKEN }, body: JSON.stringify(command), signal: AbortSignal.timeout(10000) });
+    const data = await r.json();
+    if (!r.ok || data.error) throw new Error('Datenbank: ' + (data.error || r.status));
+    return data.result;
+}
+async function load() {
+    let saved = {};
+    if (REDIS_URL && REDIS_TOKEN) saved = JSON.parse(await redis(['GET', 'tank-users']) || '{}');
+    else try { saved = JSON.parse(fs.readFileSync(DB)); }
+    catch (e) { if (fs.existsSync(DB)) { console.error('users.json ist beschädigt, sichere Kopie als users.json.kaputt'); fs.renameSync(DB, DB + '.kaputt'); } }
+    Object.entries(saved).forEach(([k, v]) => users.set(k, v));
+    console.log(users.size + ' Konten geladen (' + (REDIS_URL && REDIS_TOKEN ? 'Datenbank' : 'users.json, auf Render nicht dauerhaft') + ')');
+}
+// Schreibvorgänge nacheinander, mehrere Änderungen werden zusammengefasst
+let dirty = false, writing = Promise.resolve();
+function flush() {
+    writing = writing.then(async () => {
+        if (!dirty) return;
+        dirty = false;
+        try { await redis(['SET', 'tank-users', JSON.stringify(Object.fromEntries(users))]); }
+        catch (e) { dirty = true; console.error(e.message); setTimeout(flush, 5000); }
+    });
+    return writing;
+}
+function save() {
+    if (REDIS_URL && REDIS_TOKEN) { dirty = true; setTimeout(flush, 1000); return; }
+    fs.writeFileSync(DB + '.tmp', JSON.stringify(Object.fromEntries(users)));
+    fs.renameSync(DB + '.tmp', DB); // nie halb geschriebene Datei
+}
+// Render schickt SIGTERM vor dem Abschalten: noch schnell speichern
+process.on('SIGTERM', () => flush().then(() => process.exit(0)));
+
 // Ein unerwarteter Fehler soll nicht den ganzen Server beenden
 process.on('uncaughtException', e => console.error(e));
 const sessions = new Map(), streams = new Map(); // token -> name, name -> SSE-Antwort
@@ -14,10 +46,6 @@ const matches = new Map(); // name -> Match
 
 const SKINS = ['mammut', 'falke', 'ufo', 'spinne', 'igel', 'blitz'], PRICE = 25;
 const userOf = name => users.get(name.toLowerCase());
-function save() {
-    fs.writeFileSync(DB + '.tmp', JSON.stringify(Object.fromEntries(users)));
-    fs.renameSync(DB + '.tmp', DB); // nie halb geschriebene Datei
-}
 function sendProfile(name, got) {
     const u = userOf(name);
     send(name, { type: 'profile', gold: u.gold || 0, skins: (u.skins || []).filter(k => SKINS.includes(k)), equipped: SKINS.includes(u.equipped) ? u.equipped : null, got });
@@ -148,4 +176,5 @@ const server = http.createServer((req, res) => {
 });
 // Port belegt o. Ä.: beenden, damit start.bat es erneut versucht
 server.on('error', e => { console.error(e.message); process.exit(1); });
-server.listen(PORT, () => console.log(`Spiel läuft auf http://localhost:${PORT}`));
+// Erst laden, dann starten: sonst würden vorhandene Konten überschrieben
+load().then(() => server.listen(PORT, () => console.log(`Spiel läuft auf http://localhost:${PORT}`))).catch(e => { console.error(e.message); process.exit(1); });

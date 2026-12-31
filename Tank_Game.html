@@ -129,7 +129,7 @@
         function onMessage(m) {
             if (m.type === 'profile') {
                 profile = m; $('gold').innerText = m.gold;
-                if (m.got) $('msg').innerText = 'Gezogen: ' + SKINS[m.got].name + '!';
+                if (m.got) showPull(m.got);
                 renderPanel();
             } else if (m.type === 'lobby') {
                 let time = m.seconds;
@@ -179,6 +179,47 @@
             panel = panel === name ? null : name;
             renderPanel();
         }
+        // Zieh-Animation: Modelle rattern durch, werden langsamer, dann wird der Gewinn gezeigt
+        function showPull(got) {
+            const view = document.createElement('canvas'), c = view.getContext('2d');
+            view.width = 600; view.height = 500;
+            view.style.cssText = 'position:fixed; inset:0; width:100vw; height:100vh; object-fit:contain; background:rgba(5,7,10,0.94); z-index:200; cursor:pointer;';
+            document.body.appendChild(view);
+            const ids = Object.keys(SKINS), SPIN = 2.5, STEPS = ids.length * 4 + ids.indexOf(got), start = Date.now();
+            let open = true;
+            view.onclick = () => { if ((Date.now() - start) / 1000 > SPIN) { open = false; view.remove(); } };
+            (function frame() {
+                if (!open) return;
+                const s = (Date.now() - start) / 1000, done = s >= SPIN;
+                const pos = done ? STEPS : STEPS * (1 - Math.pow(1 - s / SPIN, 3));
+                c.clearRect(0, 0, 600, 500); c.save(); c.translate(300, 240); c.textAlign = 'center';
+                if (done) {
+                    const t = s - SPIN, col = SKINS[got].color;
+                    c.save(); c.rotate(t / 2); c.globalAlpha = 0.25; c.fillStyle = col;
+                    for (let i = 0; i < 12; i++) { c.rotate(Math.PI/6); c.beginPath(); c.moveTo(0, 0); c.lineTo(280, -30); c.lineTo(280, 30); c.fill(); }
+                    c.restore();
+                    for (let i = 0; i < 60; i++) { // Funkenexplosion
+                        const a = i * 2.4, d = t * (120 + (i % 7) * 40);
+                        c.globalAlpha = Math.max(0, 1 - t / 1.5); circle(c, i % 2 ? col : '#f1c40f', Math.cos(a) * d, Math.sin(a) * d, 4);
+                    }
+                    c.globalAlpha = 1;
+                    const z = 3 + Math.sin(Math.min(1, t * 2) * Math.PI) * 1.5;
+                    c.save(); c.scale(z, z); c.rotate(t); drawBody(c, got); drawTurret(c, got, 0); c.restore();
+                    c.fillStyle = '#f1c40f'; c.font = "900 50px 'Segoe UI', sans-serif"; c.fillText(SKINS[got].name.toUpperCase() + '!', 0, 170);
+                    c.fillStyle = '#aaa'; c.font = "18px 'Segoe UI', sans-serif"; c.fillText('Klicken zum Schließen', 0, 220);
+                } else {
+                    for (let k = -2; k <= 2; k++) { // Walze
+                        const i = Math.floor(pos) + k, x = (i - pos) * 140, id = ids[((i % ids.length) + ids.length) % ids.length];
+                        c.save(); c.translate(x, 0); c.globalAlpha = Math.max(0.15, 1 - Math.abs(x) / 300);
+                        const z = 1.8 - Math.min(1, Math.abs(x) / 140) * 0.7; c.scale(z, z); drawBody(c, id); drawTurret(c, id, 0); c.restore();
+                    }
+                    c.strokeStyle = '#f1c40f'; c.lineWidth = 4; c.strokeRect(-70, -80, 140, 160);
+                }
+                c.restore();
+                requestAnimationFrame(frame);
+            })();
+        }
+
         function renderPanel() {
             const box = $('panel');
             box.classList.toggle('hidden', !panel);
